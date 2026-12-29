@@ -11,7 +11,7 @@ import {
 import { useState } from 'react'
 import type { NewsItem, RemoteConfig, ServerStatus, SyncProgressEvent } from '@shared/types'
 import type { UiCopy } from '../lib/i18n'
-import { playClickSound, playHoverSound } from '../lib/ui-sound'
+import { playClickSound } from '../lib/ui-sound'
 import { KineticLogoStage } from './KineticLogoStage'
 
 interface HeroStageProps {
@@ -170,7 +170,6 @@ export function HeroStage({
           <div className="flex shrink-0 items-center gap-2">
             <button
               type="button"
-              onMouseEnter={playHoverSound}
               onClick={() => void handleCopyIp()}
               className="btn-quiet inline-flex h-7 items-center gap-1.5 rounded-[4px] px-2.5 text-[11px]"
             >
@@ -229,7 +228,6 @@ export function HeroStage({
           <div className="flex flex-wrap items-center gap-2.5 pt-1">
             <button
               type="button"
-              onMouseEnter={playHoverSound}
               onPointerMove={handleCtaMove}
               onPointerLeave={() => setCtaOffset({ x: 0, y: 0 })}
               onClick={() => {
@@ -276,7 +274,6 @@ export function HeroStage({
             <button
               type="button"
               disabled={busy}
-              onMouseEnter={playHoverSound}
               onClick={() => {
                 playClickSound()
                 onOpenRepair()
@@ -290,7 +287,6 @@ export function HeroStage({
             <button
               type="button"
               disabled={busy}
-              onMouseEnter={playHoverSound}
               onClick={() => {
                 playClickSound()
                 onOpenCrashReport()

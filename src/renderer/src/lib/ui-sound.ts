@@ -52,10 +52,6 @@ function playTone(
   }
 }
 
-export function playHoverSound(): void {
-  playTone(640, 720, 38, 0.012, 'triangle')
-}
-
 export function playClickSound(): void {
   playTone(520, 340, 55, 0.026, 'sine')
 }

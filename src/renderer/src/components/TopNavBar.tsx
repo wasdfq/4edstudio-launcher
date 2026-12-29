@@ -3,7 +3,7 @@ import { Minus, Square, User, X } from 'lucide-react'
 import { useState } from 'react'
 import type { DetectedPlayer, LinksConfig, WindowControlAction } from '@shared/types'
 import type { UiCopy } from '../lib/i18n'
-import { playClickSound, playHoverSound } from '../lib/ui-sound'
+import { playClickSound } from '../lib/ui-sound'
 import logoUrl from '../assets/logo.png'
 
 export type NavTab = 'home' | 'mods' | 'screenshots' | 'settings'
@@ -78,7 +78,6 @@ export function TopNavBar({
             <button
               key={item.id}
               type="button"
-              onMouseEnter={playHoverSound}
               onClick={() => {
                 playClickSound()
                 onNavigate(item.id)
