@@ -5,17 +5,13 @@ import {
   ChevronDown,
   Download,
   FolderOpen,
-  HardDrive,
   RefreshCw,
-  Shield,
-  Sliders,
-  Volume2,
   Wrench
 } from 'lucide-react'
 import { useState } from 'react'
 import type { LauncherSettings, PathValidationStatus, UpdateStatus } from '@shared/types'
 import type { UiCopy } from '../lib/i18n'
-import { playClickSound, playHoverSound } from '../lib/ui-sound'
+import { playClickSound } from '../lib/ui-sound'
 
 interface SettingsViewProps {
   appVersion: string
@@ -39,15 +35,52 @@ interface SettingsViewProps {
   onOpenExternal: (url: string) => void
 }
 
-function PathStatusBadge({ ok, title }: { ok: boolean; title: string }) {
+function PathIndicator({ ok, title }: { ok: boolean; title: string }) {
   return (
     <span title={title} className="inline-flex shrink-0 items-center">
       {ok ? (
-        <CheckCircle2 className="h-4 w-4 text-emerald-400" />
+        <CheckCircle2 className="ink-ok h-4 w-4" strokeWidth={1.5} />
       ) : (
-        <AlertCircle className="h-4 w-4 text-rose-400" />
+        <AlertCircle className="ink-err h-4 w-4" strokeWidth={1.5} />
       )}
     </span>
+  )
+}
+
+function FlatToggle({
+  checked,
+  label,
+  onToggle
+}: {
+  checked: boolean
+  label: string
+  onToggle: () => void
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={label}
+      onClick={onToggle}
+      className={`focus-ring relative h-5 w-9 shrink-0 rounded-[3px] transition-colors ${
+        checked ? 'bg-accent' : 'surface-2 hairline'
+      }`}
+    >
+      <span
+        style={{
+          position: 'absolute',
+          top: '3px',
+          left: '3px',
+          width: '12px',
+          height: '12px',
+          borderRadius: '2px',
+          backgroundColor: checked ? 'var(--accent-ink)' : 'var(--ink-2)',
+          transform: checked ? 'translateX(16px)' : 'translateX(0px)',
+          transition: 'transform 140ms var(--ease), background-color 140ms var(--ease)'
+        }}
+      />
+    </button>
   )
 }
 
@@ -84,460 +117,364 @@ export function SettingsView({
     Math.min(maxSliderGb, settings.ramGb === 'auto' ? recommendedRamGb : settings.ramGb)
   )
 
-  // Color-zone stops for RAM slider (Green = recommended, Yellow = high, Red = risky)
   const span = Math.max(1, maxSliderGb - minGb)
   const greenEndPct = Math.min(100, Math.max(15, ((recommendedRamGb + 1 - minGb) / span) * 100))
   const yellowEndPct = Math.min(100, Math.max(greenEndPct + 8, ((totalGb * 0.72 - minGb) / span) * 100))
-  const sliderBg = `linear-gradient(90deg, #34d399 0%, #34d399 ${greenEndPct}%, #fbbf24 ${greenEndPct}%, #fbbf24 ${yellowEndPct}%, #f87171 ${yellowEndPct}%, #f87171 100%)`
+  const sliderBg = `linear-gradient(90deg, var(--ok) 0%, var(--ok) ${greenEndPct}%, var(--warn) ${greenEndPct}%, var(--warn) ${yellowEndPct}%, var(--err) ${yellowEndPct}%, var(--err) 100%)`
 
-  const ramZoneLabel =
+  const ramZone =
     currentRamGb <= recommendedRamGb + 1
-      ? { text: copy.ramGood, cls: 'text-emerald-400 bg-emerald-400/12' }
+      ? { text: copy.ramGood, cls: 'ink-ok' }
       : currentRamGb <= Math.ceil(totalGb * 0.72)
-        ? { text: copy.ramHigh, cls: 'text-amber-300 bg-amber-400/12' }
-        : { text: copy.ramRisk, cls: 'text-rose-400 bg-rose-400/12' }
+        ? { text: copy.ramHigh, cls: 'ink-warn' }
+        : { text: copy.ramRisk, cls: 'ink-err' }
 
-  const quickRamChips = [4, 6, 8, 12].filter((gb) => gb >= minGb && gb <= maxSliderGb)
-  const tickValues = Array.from({ length: maxSliderGb - minGb + 1 }, (_, i) => minGb + i)
+  const quickChips = [4, 6, 8, 12].filter((gb) => gb >= minGb && gb <= maxSliderGb)
+  const ticks = Array.from({ length: maxSliderGb - minGb + 1 }, (_, i) => minGb + i)
 
   const commit = async (patch: Partial<LauncherSettings>) => {
-    const next = { ...settings, ...patch }
-    await onSaveSettings(next)
+    await onSaveSettings({ ...settings, ...patch })
     setSavedToast(true)
-    window.setTimeout(() => setSavedToast(false), 1400)
+    window.setTimeout(() => setSavedToast(false), 1200)
   }
 
   return (
-    <section className="studio-scroll flex-1 overflow-y-auto bg-transparent px-9 py-7">
-      <div className="mx-auto max-w-4xl space-y-5 pb-6">
-        <div className="flex items-end justify-between pb-1">
+    <section className="studio-scroll surface-0 flex-1 overflow-y-auto px-8 py-8">
+      <div className="mx-auto max-w-5xl">
+        <div className="hairline-b flex items-end justify-between pb-5">
           <div>
-            <h1 className="font-display text-3xl font-bold tracking-[-0.02em] text-[#F6F4FA]">
+            <h1 className="font-display ink-1 text-[32px] leading-tight font-medium tracking-[-0.02em]">
               {copy.settingsTitle}
             </h1>
-            <p className="mt-1 text-xs text-[#9892A6]">{copy.settingsSubtitle}</p>
+            <p className="ink-3 mt-1 text-xs">{copy.settingsSubtitle}</p>
           </div>
           {savedToast && (
-            <span className="rounded-full bg-[#F28DCB]/15 px-3 py-1 text-xs font-semibold text-[#F28DCB]">
-              {copy.saved}
-            </span>
+            <span className="font-mono-num ink-accent text-xs">{copy.saved}</span>
           )}
         </div>
 
-        {/* RAM Card */}
-        <div className="studio-glass rounded-2xl p-6">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5">
-              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#F28DCB]/14 text-[#F28DCB]">
-                <HardDrive className="h-4 w-4" />
-              </div>
-              <h2 className="font-display text-base font-semibold text-[#F6F4FA]">
-                {copy.ramTitle}
-              </h2>
-              <span className={`rounded-md px-2 py-0.5 text-[11px] font-semibold ${ramZoneLabel.cls}`}>
-                {ramZoneLabel.text}
-              </span>
-            </div>
-
-            <div className="flex items-center gap-2">
-              <span className="font-numeric text-lg font-bold text-[#F28DCB]">
-                {currentRamGb} GB
-              </span>
-              {settings.ramGb === 'auto' && (
-                <span className="text-xs text-[#9892A6]">(Auto)</span>
-              )}
-            </div>
-          </div>
-
-          <div className="mt-5">
-            <input
-              type="range"
-              min={minGb}
-              max={maxSliderGb}
-              step={1}
-              value={currentRamGb}
-              onChange={(e) => void commit({ ramGb: Number(e.target.value) })}
-              className="studio-range w-full"
-              style={{ background: sliderBg }}
-            />
-            <div className="mt-2 flex justify-between px-0.5">
-              {tickValues.map((gb) => (
-                <span
-                  key={gb}
-                  className={`font-numeric text-[10px] ${
-                    gb === currentRamGb ? 'font-bold text-[#F6F4FA]' : 'text-[#6F6A80]'
-                  }`}
-                >
-                  {gb}
+        {/* 2-Column Architectural Spec Sheet */}
+        <div className="grid grid-cols-1 md:grid-cols-2">
+          {/* Left Column: RAM & Preferences */}
+          <div className="md:hairline-r space-y-8 py-8 md:pr-8">
+            <div className="space-y-4">
+              <div className="flex items-baseline justify-between">
+                <div>
+                  <h2 className="font-display ink-1 text-sm font-medium">{copy.ramTitle}</h2>
+                  <p className={`mt-0.5 text-[11px] ${ramZone.cls}`}>{ramZone.text}</p>
+                </div>
+                <span className="font-mono-num ink-1 text-2xl font-medium">
+                  {currentRamGb} GB
                 </span>
-              ))}
-            </div>
-          </div>
+              </div>
 
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  playClickSound()
-                  void commit({ ramGb: 'auto' })
-                }}
-                className={`h-8 rounded-lg border px-3 text-xs font-medium transition-colors ${
-                  settings.ramGb === 'auto'
-                    ? 'border-[#F28DCB] bg-[#F28DCB]/18 text-[#F28DCB]'
-                    : 'border-white/10 bg-white/5 text-[#C8C0D6] hover:border-white/25'
-                }`}
-              >
-                Auto ({recommendedRamGb} GB)
-              </button>
-              {quickRamChips.map((gb) => (
+              <div>
+                <input
+                  type="range"
+                  min={minGb}
+                  max={maxSliderGb}
+                  step={1}
+                  value={currentRamGb}
+                  onChange={(e) => void commit({ ramGb: Number(e.target.value) })}
+                  className="studio-range w-full"
+                  style={{ background: sliderBg }}
+                />
+                <div className="mt-2 flex justify-between">
+                  {ticks.map((gb) => (
+                    <span
+                      key={gb}
+                      className={`font-mono-num text-[10px] ${
+                        gb === currentRamGb ? 'ink-1 font-medium' : 'ink-3'
+                      }`}
+                    >
+                      {gb}
+                    </span>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5">
                 <button
-                  key={gb}
                   type="button"
                   onClick={() => {
                     playClickSound()
-                    void commit({ ramGb: gb })
+                    void commit({ ramGb: 'auto' })
                   }}
-                  className={`font-numeric h-8 rounded-lg border px-3 text-xs font-medium transition-colors ${
-                    settings.ramGb === gb
-                      ? 'border-[#F28DCB] bg-[#F28DCB]/18 text-[#F28DCB]'
-                      : 'border-white/10 bg-white/5 text-[#C8C0D6] hover:border-white/25'
+                  className={`focus-ring rounded-[4px] px-2.5 py-1 text-xs transition-colors ${
+                    settings.ramGb === 'auto' ? 'bg-accent font-medium' : 'btn-quiet'
                   }`}
                 >
-                  {gb} GB
+                  Auto ({recommendedRamGb})
                 </button>
-              ))}
-            </div>
-            <span className="font-numeric text-[11px] text-[#898299]">
-              System RAM: {totalGb} GB
-            </span>
-          </div>
-        </div>
-
-        {/* Paths Card */}
-        <div className="studio-glass space-y-4 rounded-2xl p-6">
-          <h2 className="font-display text-base font-semibold text-[#F6F4FA]">{copy.pathsTitle}</h2>
-
-          <div className="space-y-1.5">
-            <label className="text-xs text-[#9892A6]">{copy.pathGame}</label>
-            <div className="flex items-center gap-2.5">
-              <div className="flex min-w-0 flex-1 items-center gap-2 rounded-xl border border-white/8 bg-[#0B0A0F]/65 px-3.5 py-2.5">
-                <PathStatusBadge
-                  ok={pathValidation?.gameDirExists ?? true}
-                  title={pathValidation?.gameDirExists ? copy.pathOk : copy.pathMissing}
-                />
-                <span className="truncate font-numeric text-xs text-[#D5CFE0]">{gameDir}</span>
+                {quickChips.map((gb) => (
+                  <button
+                    key={gb}
+                    type="button"
+                    onClick={() => {
+                      playClickSound()
+                      void commit({ ramGb: gb })
+                    }}
+                    className={`font-mono-num focus-ring rounded-[4px] px-2.5 py-1 text-xs transition-colors ${
+                      settings.ramGb === gb ? 'bg-accent font-medium' : 'btn-quiet'
+                    }`}
+                  >
+                    {gb} GB
+                  </button>
+                ))}
               </div>
-              <button
-                type="button"
-                onMouseEnter={playHoverSound}
-                onClick={() => {
-                  playClickSound()
-                  onOpenGameFolder()
-                }}
-                className="inline-flex h-10 w-[120px] shrink-0 items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-white/5 px-3 text-xs font-medium text-[#F6F4FA] hover:border-[#F28DCB]/60"
-              >
-                <FolderOpen className="h-3.5 w-3.5" />
-                {copy.openFolder}
-              </button>
             </div>
-          </div>
 
-          <div className="space-y-1.5">
-            <label className="text-xs text-[#9892A6]">{copy.pathMc}</label>
-            <div className="flex items-center gap-2.5">
-              <div className="flex min-w-0 flex-1 items-center gap-2 rounded-xl border border-white/8 bg-[#0B0A0F]/65 px-3.5 py-2.5">
-                <PathStatusBadge
-                  ok={pathValidation?.minecraftDirValid ?? true}
-                  title={pathValidation?.minecraftDirValid ? copy.pathOk : copy.pathMissing}
-                />
-                <span className="truncate font-numeric text-xs text-[#D5CFE0]">
-                  {settings.customMinecraftDir || minecraftDir}
-                </span>
-              </div>
-              <button
-                type="button"
-                onClick={async () => {
-                  playClickSound()
-                  const chosen = await onPickDirectory(copy.pathMc)
-                  if (chosen) await commit({ customMinecraftDir: chosen })
-                }}
-                className="inline-flex h-10 w-[120px] shrink-0 items-center justify-center rounded-xl border border-white/10 bg-white/5 px-3 text-xs font-medium text-[#F6F4FA] hover:border-[#F28DCB]/60"
-              >
-                {copy.browse}
-              </button>
-              {settings.customMinecraftDir && (
-                <button
-                  type="button"
-                  onClick={() => void commit({ customMinecraftDir: '' })}
-                  className="h-10 shrink-0 rounded-xl border border-white/10 px-3 text-xs text-[#9892A6] hover:text-[#F6F4FA]"
-                >
-                  {copy.reset}
-                </button>
-              )}
-            </div>
-          </div>
+            <div className="hairline-t space-y-4 pt-8">
+              <h2 className="font-display ink-1 text-sm font-medium">{copy.prefsTitle}</h2>
 
-          <div className="space-y-1.5">
-            <label className="text-xs text-[#9892A6]">{copy.pathLauncher}</label>
-            <div className="flex items-center gap-2.5">
-              <div className="flex min-w-0 flex-1 items-center gap-2 rounded-xl border border-white/8 bg-[#0B0A0F]/65 px-3.5 py-2.5">
-                <PathStatusBadge
-                  ok={pathValidation?.launcherValid ?? true}
-                  title={pathValidation?.launcherDetail || copy.pathMissing}
-                />
-                <span className="truncate font-numeric text-xs text-[#D5CFE0]">
-                  {settings.customLauncherPath || pathValidation?.launcherDetail || 'Auto'}
-                </span>
-              </div>
-              <button
-                type="button"
-                onClick={async () => {
-                  playClickSound()
-                  const chosen = await onPickFile(copy.pathLauncher)
-                  if (chosen) await commit({ customLauncherPath: chosen })
-                }}
-                className="inline-flex h-10 w-[120px] shrink-0 items-center justify-center rounded-xl border border-white/10 bg-white/5 px-3 text-xs font-medium text-[#F6F4FA] hover:border-[#F28DCB]/60"
-              >
-                {copy.pickFile}
-              </button>
-              {settings.customLauncherPath && (
-                <button
-                  type="button"
-                  onClick={() => void commit({ customLauncherPath: '' })}
-                  className="h-10 shrink-0 rounded-xl border border-white/10 px-3 text-xs text-[#9892A6] hover:text-[#F6F4FA]"
-                >
-                  {copy.reset}
-                </button>
-              )}
-            </div>
-          </div>
-        </div>
-
-        {/* Preferences Card */}
-        <div className="studio-glass space-y-4 rounded-2xl p-6">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#A78BFA]/15 text-[#A78BFA]">
-              <Sliders className="h-4 w-4" />
-            </div>
-            <h2 className="font-display text-base font-semibold text-[#F6F4FA]">{copy.prefsTitle}</h2>
-          </div>
-
-          <div className="flex items-center justify-between gap-4 py-1">
-            <span className="text-sm text-[#E5E0EE]">{copy.closeOnLaunch}</span>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={settings.closeOnLaunch}
-              onClick={() => {
-                playClickSound()
-                void commit({ closeOnLaunch: !settings.closeOnLaunch })
-              }}
-              className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${
-                settings.closeOnLaunch ? 'bg-gradient-to-r from-[#F28DCB] to-[#A78BFA]' : 'bg-white/12'
-              }`}
-            >
-              <span
-                className={`absolute top-1 h-4 w-4 rounded-full bg-white transition-transform ${
-                  settings.closeOnLaunch ? 'left-6' : 'left-1'
-                }`}
-              />
-            </button>
-          </div>
-
-          <div className="flex items-center justify-between gap-4 py-1">
-            <span className="inline-flex items-center gap-2 text-sm text-[#E5E0EE]">
-              <Volume2 className="h-4 w-4 text-[#9892A6]" />
-              {copy.uiSounds}
-            </span>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={settings.uiSoundsEnabled}
-              onClick={() => {
-                void commit({ uiSoundsEnabled: !settings.uiSoundsEnabled })
-              }}
-              className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${
-                settings.uiSoundsEnabled ? 'bg-gradient-to-r from-[#F28DCB] to-[#A78BFA]' : 'bg-white/12'
-              }`}
-            >
-              <span
-                className={`absolute top-1 h-4 w-4 rounded-full bg-white transition-transform ${
-                  settings.uiSoundsEnabled ? 'left-6' : 'left-1'
-                }`}
-              />
-            </button>
-          </div>
-
-          <div className="flex items-center justify-between gap-4 py-1">
-            <span className="text-sm text-[#E5E0EE]">{copy.languageLabel}</span>
-            <div className="inline-flex rounded-xl border border-white/10 bg-[#0B0A0F]/65 p-1">
-              {(['th', 'en'] as const).map((lang) => (
-                <button
-                  key={lang}
-                  type="button"
-                  onClick={() => {
+              <div className="flex items-center justify-between gap-4">
+                <span className="ink-2 text-xs">{copy.closeOnLaunch}</span>
+                <FlatToggle
+                  checked={settings.closeOnLaunch}
+                  label={copy.closeOnLaunch}
+                  onToggle={() => {
                     playClickSound()
-                    void commit({ language: lang })
+                    void commit({ closeOnLaunch: !settings.closeOnLaunch })
                   }}
-                  className={`rounded-lg px-3.5 py-1 text-xs font-semibold transition-colors ${
-                    settings.language === lang
-                      ? 'bg-[#F28DCB] text-[#0B0A0F]'
-                      : 'text-[#9892A6] hover:text-[#F6F4FA]'
-                  }`}
-                >
-                  {lang === 'th' ? 'ไทย' : 'EN'}
-                </button>
-              ))}
+                />
+              </div>
+
+              <div className="flex items-center justify-between gap-4">
+                <span className="ink-2 text-xs">{copy.uiSounds}</span>
+                <FlatToggle
+                  checked={settings.uiSoundsEnabled}
+                  label={copy.uiSounds}
+                  onToggle={() => void commit({ uiSoundsEnabled: !settings.uiSoundsEnabled })}
+                />
+              </div>
+
+              <div className="flex items-center justify-between gap-4">
+                <span className="ink-2 text-xs">{copy.languageLabel}</span>
+                <div className="hairline surface-1 inline-flex rounded-[4px] p-0.5">
+                  {(['th', 'en'] as const).map((lang) => (
+                    <button
+                      key={lang}
+                      type="button"
+                      onClick={() => {
+                        playClickSound()
+                        void commit({ language: lang })
+                      }}
+                      className={`focus-ring rounded-[3px] px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                        settings.language === lang ? 'bg-accent' : 'ink-3 hover:text-[var(--ink-1)]'
+                      }`}
+                    >
+                      {lang === 'th' ? 'ไทย' : 'EN'}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="hairline-t flex items-center justify-between gap-4 pt-4">
+                <span className="ink-2 text-xs">{copy.staffMode}</span>
+                <FlatToggle
+                  checked={settings.staffTestMode}
+                  label={copy.staffMode}
+                  onToggle={() => {
+                    playClickSound()
+                    void commit({ staffTestMode: !settings.staffTestMode })
+                  }}
+                />
+              </div>
             </div>
           </div>
 
-          <div className="flex items-center justify-between gap-4 border-t border-white/6 pt-4">
-            <span className="inline-flex items-center gap-2 text-sm text-[#C8C0D6]">
-              <Shield className="h-4 w-4 text-[#9892A6]" />
-              {copy.staffMode}
-            </span>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={settings.staffTestMode}
-              onClick={() => {
-                playClickSound()
-                void commit({ staffTestMode: !settings.staffTestMode })
-              }}
-              className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${
-                settings.staffTestMode ? 'bg-gradient-to-r from-[#F28DCB] to-[#A78BFA]' : 'bg-white/12'
-              }`}
-            >
-              <span
-                className={`absolute top-1 h-4 w-4 rounded-full bg-white transition-transform ${
-                  settings.staffTestMode ? 'left-6' : 'left-1'
-                }`}
-              />
-            </button>
-          </div>
-        </div>
+          {/* Right Column: Paths, Repair, Updates, Advanced */}
+          <div className="space-y-8 py-8 md:pl-8">
+            <div className="space-y-4">
+              <h2 className="font-display ink-1 text-sm font-medium">{copy.pathsTitle}</h2>
 
-        {/* Repair + Advanced Card */}
-        <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
-          <div className="studio-glass flex flex-col justify-between space-y-4 rounded-2xl p-6">
-            <div className="space-y-3">
-              <div className="flex items-center gap-2.5">
-                <Wrench className="h-4 w-4 text-[#F28DCB]" />
-                <h2 className="font-display text-base font-semibold text-[#F6F4FA]">
-                  {copy.repairTitle}
-                </h2>
+              <div className="space-y-1.5">
+                <span className="ink-3 text-[11px]">{copy.pathGame}</span>
+                <div className="flex items-center gap-2">
+                  <div className="hairline surface-1 flex min-w-0 flex-1 items-center gap-2 rounded-[4px] px-3 py-2">
+                    <PathIndicator
+                      ok={pathValidation?.gameDirExists ?? true}
+                      title={pathValidation?.gameDirExists ? copy.pathOk : copy.pathMissing}
+                    />
+                    <span className="font-mono-num ink-2 truncate text-[11px]">{gameDir}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      playClickSound()
+                      onOpenGameFolder()
+                    }}
+                    className="btn-quiet inline-flex h-[34px] w-[108px] shrink-0 items-center justify-center gap-1.5 rounded-[4px] text-xs"
+                  >
+                    <FolderOpen className="h-3.5 w-3.5" strokeWidth={1.5} />
+                    {copy.openFolder}
+                  </button>
+                </div>
               </div>
-              <label className="flex cursor-pointer items-center gap-2.5 text-xs text-[#C8C0D6]">
+
+              <div className="space-y-1.5">
+                <span className="ink-3 text-[11px]">{copy.pathMc}</span>
+                <div className="flex items-center gap-2">
+                  <div className="hairline surface-1 flex min-w-0 flex-1 items-center gap-2 rounded-[4px] px-3 py-2">
+                    <PathIndicator
+                      ok={pathValidation?.minecraftDirValid ?? true}
+                      title={pathValidation?.minecraftDirValid ? copy.pathOk : copy.pathMissing}
+                    />
+                    <span className="font-mono-num ink-2 truncate text-[11px]">
+                      {settings.customMinecraftDir || minecraftDir}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      playClickSound()
+                      const chosen = await onPickDirectory(copy.pathMc)
+                      if (chosen) await commit({ customMinecraftDir: chosen })
+                    }}
+                    className="btn-quiet h-[34px] w-[108px] shrink-0 rounded-[4px] text-xs"
+                  >
+                    {copy.browse}
+                  </button>
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <span className="ink-3 text-[11px]">{copy.pathLauncher}</span>
+                <div className="flex items-center gap-2">
+                  <div className="hairline surface-1 flex min-w-0 flex-1 items-center gap-2 rounded-[4px] px-3 py-2">
+                    <PathIndicator
+                      ok={pathValidation?.launcherValid ?? true}
+                      title={pathValidation?.launcherDetail || copy.pathMissing}
+                    />
+                    <span className="font-mono-num ink-2 truncate text-[11px]">
+                      {settings.customLauncherPath || pathValidation?.launcherDetail || 'Auto'}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      playClickSound()
+                      const chosen = await onPickFile(copy.pathLauncher)
+                      if (chosen) await commit({ customLauncherPath: chosen })
+                    }}
+                    className="btn-quiet h-[34px] w-[108px] shrink-0 rounded-[4px] text-xs"
+                  >
+                    {copy.pickFile}
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div className="hairline-t space-y-3 pt-8">
+              <h2 className="font-display ink-1 text-sm font-medium">{copy.repairTitle}</h2>
+              <label className="ink-2 flex cursor-pointer items-center gap-2 text-xs">
                 <input
                   type="checkbox"
                   checked={resetSeedConfigs}
                   onChange={(e) => setResetSeedConfigs(e.target.checked)}
-                  className="h-4 w-4 accent-[#F28DCB]"
+                  className="focus-ring h-3.5 w-3.5 accent-[var(--accent)]"
                 />
                 <span>{copy.resetSeed}</span>
               </label>
-            </div>
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => {
-                playClickSound()
-                onRepair(resetSeedConfigs)
-              }}
-              className="inline-flex h-10 w-fit items-center gap-2 rounded-xl border border-[#F28DCB]/45 bg-[#F28DCB]/12 px-4 text-xs font-semibold text-[#F28DCB] transition-colors hover:bg-[#F28DCB]/20 disabled:opacity-45"
-            >
-              <Wrench className="h-3.5 w-3.5" />
-              {copy.startRepair}
-            </button>
-          </div>
-
-          {/* App Update Card */}
-          <div className="studio-glass flex flex-col justify-between space-y-4 rounded-2xl p-6">
-            <div>
-              <h2 className="font-display text-base font-semibold text-[#F6F4FA]">
-                Launcher v{appVersion}
-              </h2>
-              <p className="mt-1 text-xs text-[#9892A6]">
-                {updateStatus?.error
-                  ? updateStatus.error
-                  : updateStatus?.downloading
-                    ? `Downloading v${updateStatus.latestVersion} (${updateStatus.progressPercent}%)`
-                    : updateStatus?.available
-                      ? `Update available: v${updateStatus.latestVersion}`
-                      : updateStatus?.checked
-                        ? 'Up to date'
-                        : platform === 'darwin'
-                          ? 'macOS DMG update check via GitHub'
-                          : 'Auto-update via GitHub Releases'}
-              </p>
-            </div>
-
-            {updateStatus?.available && updateStatus.downloaded && updateStatus.canAutoInstall ? (
               <button
                 type="button"
-                onClick={onInstallUpdate}
-                className="inline-flex h-10 w-fit items-center gap-2 rounded-xl bg-gradient-to-r from-[#F28DCB] to-[#A78BFA] px-4 text-xs font-bold text-[#0B0A0F]"
-              >
-                <Download className="h-3.5 w-3.5" />
-                {copy.restartUpdate}
-              </button>
-            ) : updateStatus?.available && updateStatus.downloadUrl ? (
-              <button
-                type="button"
-                onClick={() => onOpenExternal(updateStatus.downloadUrl)}
-                className="inline-flex h-10 w-fit items-center gap-2 rounded-xl bg-gradient-to-r from-[#F28DCB] to-[#A78BFA] px-4 text-xs font-bold text-[#0B0A0F]"
-              >
-                {copy.downloadDmg}
-                <ArrowUpRight className="h-3.5 w-3.5" />
-              </button>
-            ) : (
-              <button
-                type="button"
-                disabled={Boolean(updateStatus?.downloading)}
+                disabled={busy}
                 onClick={() => {
                   playClickSound()
-                  onCheckUpdate()
+                  onRepair(resetSeedConfigs)
                 }}
-                className="inline-flex h-10 w-fit items-center gap-2 rounded-xl border border-white/10 bg-white/5 px-4 text-xs font-medium text-[#F6F4FA] hover:border-[#F28DCB]/50 disabled:opacity-50"
+                className="btn-quiet inline-flex h-9 items-center gap-2 rounded-[4px] px-3.5 text-xs font-medium disabled:opacity-40"
               >
-                <RefreshCw
-                  className={`h-3.5 w-3.5 ${updateStatus?.downloading ? 'animate-spin' : ''}`}
-                />
-                {copy.checkUpdate}
+                <Wrench className="h-3.5 w-3.5" strokeWidth={1.5} />
+                {copy.startRepair}
               </button>
-            )}
-          </div>
-        </div>
-
-        {/* Collapsible Advanced Java Arguments */}
-        <div className="studio-glass overflow-hidden rounded-2xl">
-          <button
-            type="button"
-            onClick={() => {
-              playClickSound()
-              setAdvancedOpen((v) => !v)
-            }}
-            className="flex w-full items-center justify-between px-6 py-4 text-left text-sm font-semibold text-[#C8C0D6] hover:text-[#F6F4FA]"
-          >
-            <span className="font-display">{copy.advancedTitle}</span>
-            <ChevronDown
-              className={`h-4 w-4 transition-transform duration-200 ${advancedOpen ? 'rotate-180' : ''}`}
-            />
-          </button>
-
-          {advancedOpen && (
-            <div className="space-y-2 border-t border-white/6 px-6 pb-5 pt-4">
-              <p className="text-xs text-[#898299]">{copy.advancedHint}</p>
-              <textarea
-                rows={2}
-                value={settings.customJvmArgs}
-                onChange={(e) => void commit({ customJvmArgs: e.target.value })}
-                placeholder="-Xmx6G -Xms2G -XX:+UseG1GC ..."
-                className="font-numeric w-full rounded-xl border border-white/10 bg-[#0B0A0F]/80 px-3.5 py-2.5 text-xs text-[#F6F4FA] placeholder-[#6F6A80] outline-none focus:border-[#F28DCB]/60"
-              />
             </div>
-          )}
+
+            <div className="hairline-t flex items-center justify-between gap-4 pt-8">
+              <div>
+                <p className="font-mono-num ink-1 text-xs font-medium">Launcher v{appVersion}</p>
+                <p className="ink-3 mt-0.5 text-[11px]">
+                  {updateStatus?.error
+                    ? updateStatus.error
+                    : updateStatus?.downloading
+                      ? `Downloading v${updateStatus.latestVersion} (${updateStatus.progressPercent}%)`
+                      : updateStatus?.available
+                        ? `Available: v${updateStatus.latestVersion}`
+                        : updateStatus?.checked
+                          ? 'Up to date'
+                          : platform === 'darwin'
+                            ? 'GitHub Releases (.dmg)'
+                            : 'Auto-update via GitHub Releases'}
+                </p>
+              </div>
+
+              {updateStatus?.available && updateStatus.downloaded && updateStatus.canAutoInstall ? (
+                <button
+                  type="button"
+                  onClick={onInstallUpdate}
+                  className="btn-primary inline-flex h-9 items-center gap-1.5 rounded-[4px] px-3.5 text-xs font-medium"
+                >
+                  <Download className="h-3.5 w-3.5" strokeWidth={1.5} />
+                  {copy.restartUpdate}
+                </button>
+              ) : updateStatus?.available && updateStatus.downloadUrl ? (
+                <button
+                  type="button"
+                  onClick={() => onOpenExternal(updateStatus.downloadUrl)}
+                  className="btn-primary inline-flex h-9 items-center gap-1 rounded-[4px] px-3.5 text-xs font-medium"
+                >
+                  {copy.downloadDmg}
+                  <ArrowUpRight className="h-3.5 w-3.5" strokeWidth={1.5} />
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  disabled={Boolean(updateStatus?.downloading)}
+                  onClick={() => {
+                    playClickSound()
+                    onCheckUpdate()
+                  }}
+                  className="btn-quiet inline-flex h-9 items-center gap-1.5 rounded-[4px] px-3.5 text-xs font-medium disabled:opacity-45"
+                >
+                  <RefreshCw
+                    className={`h-3.5 w-3.5 ${updateStatus?.downloading ? 'animate-spin' : ''}`}
+                    strokeWidth={1.5}
+                  />
+                  {copy.checkUpdate}
+                </button>
+              )}
+            </div>
+
+            <div className="hairline-t pt-4">
+              <button
+                type="button"
+                onClick={() => {
+                  playClickSound()
+                  setAdvancedOpen((v) => !v)
+                }}
+                className="focus-ring ink-2 flex w-full items-center justify-between rounded-[4px] py-2 text-xs font-medium hover:text-[var(--ink-1)]"
+              >
+                <span>{copy.advancedTitle}</span>
+                <ChevronDown
+                  className={`h-4 w-4 transition-transform ${advancedOpen ? 'rotate-180' : ''}`}
+                  strokeWidth={1.5}
+                />
+              </button>
+
+              {advancedOpen && (
+                <div className="space-y-2 pt-2">
+                  <p className="ink-3 text-[11px]">{copy.advancedHint}</p>
+                  <textarea
+                    rows={2}
+                    value={settings.customJvmArgs}
+                    onChange={(e) => void commit({ customJvmArgs: e.target.value })}
+                    placeholder="-Xmx6G -Xms2G -XX:+UseG1GC"
+                    className="hairline surface-1 font-mono-num ink-1 focus-ring w-full rounded-[4px] px-3 py-2 text-xs placeholder:text-[var(--ink-3)]"
+                  />
+                </div>
+              )}
+            </div>
+          </div>
         </div>
       </div>
     </section>

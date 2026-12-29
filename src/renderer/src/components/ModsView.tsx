@@ -1,8 +1,8 @@
-import { FolderOpen, Package, Search } from 'lucide-react'
+import { FolderOpen, Search } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import type { InstalledModInfo } from '@shared/types'
 import type { UiCopy } from '../lib/i18n'
-import { playClickSound, playHoverSound } from '../lib/ui-sound'
+import { playClickSound } from '../lib/ui-sound'
 
 interface ModsViewProps {
   mods: InstalledModInfo[]
@@ -26,77 +26,73 @@ export function ModsView({ mods, loading, copy, onOpenModsFolder }: ModsViewProp
   }, [mods, query])
 
   return (
-    <section className="studio-scroll flex-1 overflow-y-auto bg-transparent px-9 py-7">
-      <div className="mx-auto max-w-4xl space-y-6">
-        <div className="flex flex-wrap items-end justify-between gap-4">
+    <section className="studio-scroll surface-0 flex-1 overflow-y-auto px-8 py-8">
+      <div className="mx-auto max-w-5xl space-y-6">
+        <div className="hairline-b flex flex-wrap items-end justify-between gap-4 pb-5">
           <div>
-            <h1 className="font-display text-3xl font-bold tracking-[-0.02em] text-[#F6F4FA]">
+            <h1 className="font-display ink-1 text-[32px] leading-tight font-medium tracking-[-0.02em]">
               {copy.modsTitle}
             </h1>
-            <p className="font-numeric mt-1 text-xs text-[#9892A6]">
-              {mods.length} .jar
-            </p>
+            <p className="font-mono-num ink-3 mt-1 text-xs">{mods.length} files</p>
           </div>
 
-          <button
-            type="button"
-            onMouseEnter={playHoverSound}
-            onClick={() => {
-              playClickSound()
-              onOpenModsFolder()
-            }}
-            className="studio-glass inline-flex h-10 items-center gap-2 rounded-xl px-4 text-xs font-medium text-[#F6F4FA] hover:border-[#F28DCB]/50"
-          >
-            <FolderOpen className="h-3.5 w-3.5 text-[#F28DCB]" />
-            {copy.openFolder}
-          </button>
-        </div>
+          <div className="flex items-center gap-2.5">
+            <label className="hairline surface-1 focus-within:border-[var(--accent)] flex h-9 items-center gap-2 rounded-[4px] px-3">
+              <Search className="ink-3 h-3.5 w-3.5" strokeWidth={1.5} />
+              <input
+                type="text"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Search"
+                className="ink-1 focus-ring w-48 bg-transparent text-xs placeholder:text-[var(--ink-3)]"
+              />
+            </label>
 
-        <div className="studio-glass flex items-center gap-2.5 rounded-xl px-4 py-2.5">
-          <Search className="h-4 w-4 text-[#898299]" />
-          <input
-            type="text"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder={copy.modsSearch}
-            className="w-full bg-transparent text-sm text-[#F6F4FA] placeholder-[#7D778C] outline-none"
-          />
+            <button
+              type="button"
+              onClick={() => {
+                playClickSound()
+                onOpenModsFolder()
+              }}
+              className="btn-quiet inline-flex h-9 items-center gap-2 rounded-[4px] px-3.5 text-xs font-medium"
+            >
+              <FolderOpen className="ink-2 h-3.5 w-3.5" strokeWidth={1.5} />
+              {copy.openFolder}
+            </button>
+          </div>
         </div>
 
         {loading ? (
-          <div className="grid grid-cols-2 gap-3">
+          <div className="space-y-2">
             {Array.from({ length: 6 }).map((_, i) => (
-              <div key={i} className="skeleton-shimmer h-16 rounded-xl" />
+              <div key={i} className="surface-1 hairline h-11" />
             ))}
           </div>
         ) : filtered.length === 0 ? (
-          <div className="studio-glass flex flex-col items-center justify-center rounded-2xl py-16 text-center">
-            <Package className="h-8 w-8 text-[#7D778C]" />
-            <p className="mt-3 text-sm text-[#A8A1B8]">{copy.modsEmpty}</p>
+          <div className="hairline surface-1 py-16 text-center">
+            <p className="ink-3 text-sm">{copy.modsEmpty}</p>
           </div>
         ) : (
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-            {filtered.map((mod) => (
-              <div
-                key={mod.fileName}
-                onMouseEnter={playHoverSound}
-                className="studio-glass studio-card-hover flex items-center justify-between gap-3 rounded-xl px-4 py-3.5"
-              >
-                <div className="flex min-w-0 items-center gap-3">
-                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#F28DCB]/12 text-[#F28DCB]">
-                    <Package className="h-4 w-4" />
-                  </div>
-                  <div className="min-w-0">
-                    <p className="truncate font-numeric text-xs font-semibold text-[#F6F4FA]">
-                      {mod.fileName}
-                    </p>
-                    <p className="font-numeric mt-0.5 text-[11px] text-[#898299]">
-                      {formatSize(mod.sizeBytes)}
-                    </p>
-                  </div>
-                </div>
-              </div>
-            ))}
+          <div>
+            <div className="hairline-b font-mono-num ink-3 grid grid-cols-[56px_1fr_110px] px-3 pb-2 text-[11px]">
+              <span>No.</span>
+              <span>Filename</span>
+              <span className="text-right">Size</span>
+            </div>
+            <ul>
+              {filtered.map((mod, idx) => (
+                <li
+                  key={mod.fileName}
+                  className="hairline-b grid grid-cols-[56px_1fr_110px] items-center px-3 py-3 text-xs transition-colors hover:bg-[var(--bg-1)]"
+                >
+                  <span className="font-mono-num ink-3">{String(idx + 1).padStart(2, '0')}</span>
+                  <span className="font-mono-num ink-1 truncate pr-4">{mod.fileName}</span>
+                  <span className="font-mono-num ink-2 text-right">
+                    {formatSize(mod.sizeBytes)}
+                  </span>
+                </li>
+              ))}
+            </ul>
           </div>
         )}
       </div>

@@ -1,58 +1,65 @@
-import { AnimatePresence, motion } from 'motion/react'
 import {
   ArrowUpRight,
   Check,
-  ChevronLeft,
-  ChevronRight,
   Copy,
+  FileWarning,
+  Loader2,
+  Play,
   RefreshCw,
-  ShieldAlert,
-  WifiOff
+  Wrench
 } from 'lucide-react'
-import { useEffect, useState } from 'react'
-import type { NewsItem, RemoteConfig, ServerStatus } from '@shared/types'
+import { useState } from 'react'
+import type { NewsItem, RemoteConfig, ServerStatus, SyncProgressEvent } from '@shared/types'
 import type { UiCopy } from '../lib/i18n'
 import { playClickSound, playHoverSound } from '../lib/ui-sound'
-import logoUrl from '../assets/logo.png'
+import { KineticLogoStage } from './KineticLogoStage'
 
 interface HeroStageProps {
   config: RemoteConfig
   configFromCache: boolean
   configWarning?: string
   serverStatus: ServerStatus
-  featuredNews: NewsItem[]
   refreshing: boolean
+  busy: boolean
+  lockedByMaintenance: boolean
+  progress: SyncProgressEvent | null
+  lastLaunchHint: string
+  lastError: string
+  packVersion: string
   copy: UiCopy
   onRefresh: () => void
+  onSyncAndPlay: () => void
+  onOpenRepair: () => void
+  onOpenCrashReport: () => void
   onOpenExternal: (url: string) => void
 }
 
-function formatLoaderLabel(loader: string, loaderVersion: string): string {
-  const cap = loader.charAt(0).toUpperCase() + loader.slice(1)
-  return loaderVersion ? `${cap} ${loaderVersion}` : cap
+function formatSpeed(bytesPerSec?: number): string {
+  if (!bytesPerSec || bytesPerSec <= 0) return ''
+  if (bytesPerSec >= 1024 * 1024) {
+    return `${(bytesPerSec / (1024 * 1024)).toFixed(1)} MB/s`
+  }
+  return `${Math.max(1, Math.round(bytesPerSec / 1024))} KB/s`
 }
 
-function PlayerHeadChip({ name, id }: { name: string; id: string }) {
+function MiniPlayerHead({ name, id }: { name: string; id: string }) {
   const [failed, setFailed] = useState(false)
-  const avatarKey = id || name
-  const initials = name.slice(0, 1).toUpperCase() || '?'
-
   return (
-    <div
+    <span
       title={name}
-      className="flex h-7 w-7 items-center justify-center overflow-hidden rounded-lg border-2 border-[#13111A] bg-[#241E33] text-[10px] font-bold text-[#F28DCB] shadow-md"
+      className="surface-2 hairline flex h-[22px] w-[22px] items-center justify-center overflow-hidden rounded-[3px] text-[10px] font-medium"
     >
       {!failed ? (
         <img
-          src={`https://mc-heads.net/avatar/${encodeURIComponent(avatarKey)}/48`}
+          src={`https://mc-heads.net/avatar/${encodeURIComponent(id || name)}/44`}
           alt={name}
           onError={() => setFailed(true)}
           className="h-full w-full object-cover"
         />
       ) : (
-        <span>{initials}</span>
+        <span className="ink-accent">{name.slice(0, 1).toUpperCase()}</span>
       )}
-    </div>
+    </span>
   )
 }
 
@@ -61,382 +68,354 @@ export function HeroStage({
   configFromCache,
   configWarning,
   serverStatus,
-  featuredNews,
   refreshing,
+  busy,
+  lockedByMaintenance,
+  progress,
+  lastLaunchHint,
+  lastError,
+  packVersion,
   copy,
   onRefresh,
+  onSyncAndPlay,
+  onOpenRepair,
+  onOpenCrashReport,
   onOpenExternal
 }: HeroStageProps) {
   const [copied, setCopied] = useState(false)
-  const [heroFailed, setHeroFailed] = useState(false)
-  const [videoFailed, setVideoFailed] = useState(false)
-  const [slideIdx, setSlideIdx] = useState(0)
+  const [newsFilter, setNewsFilter] = useState<'all' | 'news' | 'changelog'>('all')
+  const [expandedId, setExpandedId] = useState<string>(config.news[0]?.id ?? '')
+  const [ctaOffset, setCtaOffset] = useState({ x: 0, y: 0 })
 
   const displayAddress =
     config.server.port === 25565 ? config.server.host : `${config.server.host}:${config.server.port}`
 
-  useEffect(() => {
-    if (featuredNews.length <= 1) return
-    const timer = window.setInterval(() => {
-      setSlideIdx((prev) => (prev + 1) % featuredNews.length)
-    }, 6500)
-    return () => window.clearInterval(timer)
-  }, [featuredNews.length])
+  const filteredNews = config.news.filter((item) =>
+    newsFilter === 'all' ? true : item.kind === newsFilter
+  )
 
-  const safeIdx = featuredNews.length > 0 ? slideIdx % featuredNews.length : 0
-  const currentSlide = featuredNews[safeIdx]
-
-  const sampleHeads = serverStatus.playersSample.slice(0, 6)
+  const sampleHeads = serverStatus.playersSample.slice(0, 5)
   const overflowCount = Math.max(0, serverStatus.playersOnline - sampleHeads.length)
+
+  const pct = progress ? Math.max(4, Math.min(100, progress.percent)) : 0
+  const speedText = formatSpeed(progress?.speedBytesPerSec)
+  const progressLabel = progress ? [progress.message, speedText].filter(Boolean).join(' · ') : ''
 
   const handleCopyIp = async () => {
     try {
       playClickSound()
       await navigator.clipboard.writeText(displayAddress)
       setCopied(true)
-      window.setTimeout(() => setCopied(false), 1800)
+      window.setTimeout(() => setCopied(false), 1600)
     } catch {
-      // Ignore clipboard failure
+      // Ignore clipboard error
     }
   }
 
+  const handleCtaMove = (e: React.PointerEvent<HTMLButtonElement>) => {
+    if (busy || lockedByMaintenance) return
+    const rect = e.currentTarget.getBoundingClientRect()
+    const x = ((e.clientX - rect.left) / rect.width - 0.5) * 6
+    const y = ((e.clientY - rect.top) / rect.height - 0.5) * 4
+    setCtaOffset({ x, y })
+  }
+
+  const toggleExpand = (item: NewsItem) => {
+    playClickSound()
+    setExpandedId((prev) => (prev === item.id ? '' : item.id))
+  }
+
   return (
-    <section className="relative flex min-h-0 flex-1 flex-col justify-between overflow-hidden bg-[#0B0A0F] px-8 py-7">
-      {/* Living Hero Backdrop (video loop / Ken Burns real screenshot / breathing ambient studio) */}
-      <div className="pointer-events-none absolute inset-0 overflow-hidden">
-        {config.theme.heroVideoUrl && !videoFailed ? (
-          <video
-            src={config.theme.heroVideoUrl}
-            autoPlay
-            loop
-            muted
-            playsInline
-            onError={() => setVideoFailed(true)}
-            className="h-full w-full scale-[1.02] object-cover opacity-55"
-          />
-        ) : config.theme.heroImageUrl && !heroFailed ? (
-          <img
-            src={config.theme.heroImageUrl}
-            alt=""
-            onError={() => setHeroFailed(true)}
-            className="ken-burns h-full w-full object-cover opacity-55"
-          />
-        ) : (
-          <>
-            {/* Breathing cinematic pink-violet ambient lighting (zero AI images) */}
-            <div
-              className="ambient-breath absolute -right-24 -top-24 h-[460px] w-[460px] rounded-full blur-[110px]"
-              style={{
-                background:
-                  'radial-gradient(circle, rgba(242,141,203,0.34) 0%, rgba(167,139,250,0.22) 55%, transparent 75%)'
-              }}
-            />
-            <div
-              className="ambient-breath absolute -bottom-32 left-10 h-[360px] w-[360px] rounded-full blur-[120px]"
-              style={{
-                background: 'radial-gradient(circle, rgba(167,139,250,0.24) 0%, transparent 70%)',
-                animationDelay: '-6s'
-              }}
-            />
-            <svg
-              aria-hidden="true"
-              className="h-full w-full opacity-[0.14]"
-              viewBox="0 0 1000 600"
-              preserveAspectRatio="xMidYMid slice"
-              xmlns="http://www.w3.org/2000/svg"
-            >
-              <defs>
-                <pattern id="studio-grid" width="48" height="48" patternUnits="userSpaceOnUse">
-                  <path d="M 48 0 L 0 0 0 48" fill="none" stroke="#FFFFFF" strokeWidth="0.45" strokeOpacity="0.45" />
-                </pattern>
-              </defs>
-              <rect width="1000" height="600" fill="url(#studio-grid)" />
-              <line x1="560" y1="0" x2="1000" y2="390" stroke="#F28DCB" strokeWidth="1.5" strokeOpacity="0.65" />
-              <line x1="700" y1="0" x2="1000" y2="270" stroke="#A78BFA" strokeWidth="1.1" strokeOpacity="0.55" />
-              <polygon
-                points="740,95 925,165 825,355 645,280"
-                fill="none"
-                stroke="#F28DCB"
-                strokeWidth="0.9"
-                strokeOpacity="0.35"
-              />
-            </svg>
-            <img
-              src={logoUrl}
-              alt=""
-              className="ken-burns absolute -right-12 top-6 h-[320px] w-[320px] rotate-[-6deg] rounded-[42px] object-cover opacity-[0.075] grayscale"
-            />
-          </>
-        )}
-
-        {/* Readability dark scrims from left & bottom */}
-        <div className="absolute inset-0 bg-gradient-to-r from-[#0B0A0F]/92 via-[#0B0A0F]/55 to-transparent" />
-        <div className="absolute inset-0 bg-gradient-to-t from-[#0B0A0F] via-transparent to-[#0B0A0F]/35" />
-        {/* 3.5% cinematic film grain */}
-        <div className="film-grain absolute inset-0" />
-      </div>
-
-      {/* Top Glassmorphic Live Server Status Card */}
-      <div className="relative z-10 flex flex-wrap items-center justify-between gap-3">
-        <div className="studio-glass inline-flex flex-wrap items-center gap-3.5 rounded-2xl px-4 py-2.5 shadow-xl">
-          <div className="flex items-center gap-2.5">
+    <div className="surface-0 flex min-h-0 flex-1 overflow-hidden">
+      {/* Left Editorial Column */}
+      <section className="hairline-r flex w-[56%] min-w-[520px] flex-col justify-between overflow-hidden">
+        {/* Top Live Server Telemetry Strip */}
+        <div className="hairline-b flex h-12 shrink-0 items-center justify-between gap-4 px-8">
+          <div className="flex min-w-0 items-center gap-3">
             <span
-              className={`relative h-2.5 w-2.5 rounded-full ${
-                serverStatus.online ? 'pulse-ring bg-emerald-400' : 'bg-[#6F6A80]'
+              className={`h-2 w-2 shrink-0 rounded-full ${
+                serverStatus.online ? 'bg-ok' : 'surface-2'
               }`}
             />
-            <span className="text-xs font-semibold text-[#F6F4FA]">
+            <span className="ink-1 text-xs font-medium">
               {serverStatus.online ? copy.online : copy.offline}
             </span>
-          </div>
 
-          <span className="h-3.5 w-px bg-white/10" />
-
-          {serverStatus.online ? (
-            <>
-              <span className="font-numeric text-xs font-semibold text-[#F6F4FA]">
-                {serverStatus.playersOnline}
-                <span className="text-[#9892A6]">/{serverStatus.playersMax}</span>
-                <span className="ml-1 font-sans font-normal text-[#9892A6]">
-                  {copy.playersUnit}
+            {serverStatus.online && (
+              <>
+                <span className="ink-3 font-mono-num text-xs">
+                  {serverStatus.playersOnline}/{serverStatus.playersMax}
                 </span>
-              </span>
-
-              {serverStatus.latencyMs !== null && (
-                <>
-                  <span className="h-3.5 w-px bg-white/10" />
-                  <span className="font-numeric text-xs text-emerald-300">
+                {serverStatus.latencyMs !== null && (
+                  <span className="ink-ok font-mono-num text-xs">
                     {serverStatus.latencyMs}ms
                   </span>
-                </>
-              )}
-
-              {sampleHeads.length > 0 && (
-                <>
-                  <span className="h-3.5 w-px bg-white/10" />
-                  <div className="flex items-center -space-x-2">
+                )}
+                {sampleHeads.length > 0 && (
+                  <div className="flex items-center -space-x-1">
                     {sampleHeads.map((p) => (
-                      <PlayerHeadChip key={p.id || p.name} name={p.name} id={p.id} />
+                      <MiniPlayerHead key={p.id || p.name} name={p.name} id={p.id} />
                     ))}
                     {overflowCount > 0 && (
-                      <div className="font-numeric flex h-7 min-w-7 items-center justify-center rounded-lg border-2 border-[#13111A] bg-[#261E36] px-1.5 text-[10px] font-bold text-[#F28DCB]">
+                      <span className="font-mono-num ink-3 pl-2 text-[11px]">
                         +{overflowCount}
-                      </div>
+                      </span>
                     )}
                   </div>
-                </>
-              )}
-            </>
-          ) : (
-            <span className="text-xs text-[#9892A6]">{displayAddress}</span>
-          )}
-
-          <button
-            type="button"
-            onMouseEnter={playHoverSound}
-            onClick={() => {
-              playClickSound()
-              onRefresh()
-            }}
-            disabled={refreshing}
-            title="Refresh"
-            className="ml-0.5 flex h-7 w-7 items-center justify-center rounded-lg bg-white/5 text-[#9892A6] transition-colors hover:bg-white/10 hover:text-[#F6F4FA] disabled:opacity-45"
-          >
-            <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`} />
-          </button>
-        </div>
-      </div>
-
-      {/* Main Hero Identity */}
-      <div className="relative z-10 flex flex-col gap-4 py-4">
-        <div className="flex items-center gap-5">
-          <div
-            className="h-[78px] w-[78px] shrink-0 overflow-hidden rounded-[20px] border border-white/15 bg-[#F28DCB]"
-            style={{ boxShadow: '0 0 32px -6px rgba(242,141,203,0.45)' }}
-          >
-            <img src={logoUrl} alt="4Edstudio" className="h-full w-full object-cover" />
+                )}
+              </>
+            )}
           </div>
 
-          <div className="min-w-0">
-            <h1 className="font-display text-[52px] font-bold leading-[1.02] tracking-[-0.02em] text-[#F6F4FA] drop-shadow-[0_4px_24px_rgba(0,0,0,0.45)]">
+          <div className="flex shrink-0 items-center gap-2">
+            <button
+              type="button"
+              onMouseEnter={playHoverSound}
+              onClick={() => void handleCopyIp()}
+              className="btn-quiet inline-flex h-7 items-center gap-1.5 rounded-[4px] px-2.5 text-[11px]"
+            >
+              <span className="font-mono-num">{displayAddress}</span>
+              {copied ? (
+                <Check className="ink-accent h-3 w-3" strokeWidth={1.5} />
+              ) : (
+                <Copy className="ink-3 h-3 w-3" strokeWidth={1.5} />
+              )}
+            </button>
+
+            <button
+              type="button"
+              aria-label="Refresh server status"
+              onClick={() => {
+                playClickSound()
+                onRefresh()
+              }}
+              disabled={refreshing}
+              className="btn-quiet flex h-7 w-7 items-center justify-center rounded-[4px] disabled:opacity-40"
+            >
+              <RefreshCw
+                className={`ink-2 h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`}
+                strokeWidth={1.5}
+              />
+            </button>
+          </div>
+        </div>
+
+        {/* Center Monumental Title + Magnetic Primary CTA */}
+        <div className="flex flex-col justify-center gap-6 px-8 py-8">
+          <div>
+            <p className="ink-3 font-mono-num mb-3 text-[11px]">
+              {config.server.name}
+            </p>
+            <h1 className="font-display ink-1 text-[56px] leading-[0.98] font-medium tracking-[-0.03em]">
               {config.projectName}
             </h1>
-            <p className="mt-1 text-sm font-medium text-[#C8C0D6]">{config.server.name}</p>
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2 text-xs">
-          <button
-            type="button"
-            onMouseEnter={playHoverSound}
-            onClick={() => void handleCopyIp()}
-            className="studio-glass inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-[#F6F4FA] transition-all hover:shadow-[0_0_20px_-8px_rgba(242,141,203,0.5)]"
-          >
-            <span className="font-numeric font-medium tracking-wide">{displayAddress}</span>
-            {copied ? (
-              <span className="inline-flex items-center gap-1 text-[#F28DCB]">
-                <Check className="h-3.5 w-3.5" />
-                {copy.copied}
-              </span>
-            ) : (
-              <Copy className="h-3.5 w-3.5 text-[#9892A6]" />
-            )}
-          </button>
-
-          <span className="studio-glass font-numeric rounded-xl px-3 py-2 text-[#C8C0D6]">
-            MC {config.runtime.minecraftVersion}
-          </span>
-          <span className="studio-glass font-numeric rounded-xl px-3 py-2 text-[#C8C0D6]">
-            {formatLoaderLabel(config.runtime.modLoader, config.runtime.loaderVersion)}
-          </span>
-          <span className="studio-glass font-numeric rounded-xl px-3 py-2 text-[#C8C0D6]">
-            Java {config.runtime.javaVersion}
-          </span>
-        </div>
-
-        {config.maintenance.enabled && (
-          <div className="flex max-w-xl items-start gap-3 rounded-xl border border-[#F28DCB]/40 bg-[#F28DCB]/12 px-4 py-2.5 text-sm backdrop-blur-md">
-            <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-[#F28DCB]" />
-            <div>
-              <p className="font-semibold text-[#F6F4FA]">{copy.maintenanceLocked}</p>
-              <p className="text-xs text-[#DFC4D7]">
-                {config.maintenance.message || 'ทีมงานกำลังอัปเดตระบบ กรุณารอสักครู่'}
-              </p>
-            </div>
-          </div>
-        )}
-
-        {configFromCache && configWarning && (
-          <div className="flex max-w-xl items-center gap-2 rounded-lg border border-white/10 bg-[#13111A]/85 px-3 py-1.5 text-xs text-[#A8A1B8] backdrop-blur-md">
-            <WifiOff className="h-3.5 w-3.5 shrink-0" />
-            <span className="truncate">{configWarning}</span>
-          </div>
-        )}
-      </div>
-
-      {/* Featured News Carousel below Hero */}
-      {currentSlide ? (
-        <div className="relative z-10">
-          <div className="studio-glass studio-card-hover overflow-hidden rounded-2xl">
-            <AnimatePresence mode="wait">
-              <motion.div
-                key={currentSlide.id}
-                initial={{ opacity: 0, x: 10 }}
-                animate={{ opacity: 1, x: 0 }}
-                exit={{ opacity: 0, x: -10 }}
-                transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-                className="flex min-h-[96px] items-stretch"
-              >
-                {currentSlide.imageUrl ? (
-                  <div className="relative w-40 shrink-0 overflow-hidden bg-[#1B1826]">
-                    <img
-                      src={currentSlide.imageUrl}
-                      alt=""
-                      className="h-full w-full object-cover"
-                    />
-                    <div className="absolute inset-0 bg-gradient-to-r from-transparent to-[#13111A]/90" />
-                  </div>
-                ) : (
-                  <div
-                    className="w-1.5 shrink-0"
-                    style={{
-                      background: 'linear-gradient(180deg, var(--accent), var(--accent-2))'
-                    }}
-                  />
-                )}
-
-                <div className="flex min-w-0 flex-1 items-center justify-between gap-4 px-5 py-3.5">
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2 text-[11px]">
-                      <span
-                        className="rounded-md px-2 py-0.5 font-semibold"
-                        style={{
-                          backgroundColor: 'rgba(242, 141, 203, 0.16)',
-                          color: 'var(--accent)'
-                        }}
-                      >
-                        {currentSlide.tag || copy.featuredNews}
-                      </span>
-                      <span className="font-numeric text-[#898299]">{currentSlide.date}</span>
-                    </div>
-                    <h3 className="font-display mt-1 truncate text-[16px] font-semibold text-[#F6F4FA]">
-                      {currentSlide.title}
-                    </h3>
-                    {currentSlide.summary && (
-                      <p className="mt-0.5 line-clamp-1 text-xs text-[#A8A1B8]">
-                        {currentSlide.summary}
-                      </p>
-                    )}
-                  </div>
-
-                  <div className="flex shrink-0 items-center gap-2">
-                    {currentSlide.url && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          playClickSound()
-                          onOpenExternal(currentSlide.url)
-                        }}
-                        className="inline-flex h-8 items-center gap-1 rounded-lg bg-white/8 px-3 text-xs font-medium text-[#F28DCB] transition-colors hover:bg-white/14"
-                      >
-                        {copy.readMore}
-                        <ArrowUpRight className="h-3.5 w-3.5" />
-                      </button>
-                    )}
-
-                    {featuredNews.length > 1 && (
-                      <div className="flex items-center gap-1">
-                        <button
-                          type="button"
-                          aria-label="Previous"
-                          onClick={() => {
-                            playClickSound()
-                            setSlideIdx(
-                              (prev) => (prev - 1 + featuredNews.length) % featuredNews.length
-                            )
-                          }}
-                          className="flex h-7 w-7 items-center justify-center rounded-lg bg-white/5 text-[#9892A6] hover:bg-white/12 hover:text-[#F6F4FA]"
-                        >
-                          <ChevronLeft className="h-4 w-4" />
-                        </button>
-                        <button
-                          type="button"
-                          aria-label="Next"
-                          onClick={() => {
-                            playClickSound()
-                            setSlideIdx((prev) => (prev + 1) % featuredNews.length)
-                          }}
-                          className="flex h-7 w-7 items-center justify-center rounded-lg bg-white/5 text-[#9892A6] hover:bg-white/12 hover:text-[#F6F4FA]"
-                        >
-                          <ChevronRight className="h-4 w-4" />
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                </div>
-              </motion.div>
-            </AnimatePresence>
           </div>
 
-          {featuredNews.length > 1 && (
-            <div className="mt-2.5 flex items-center justify-center gap-1.5">
-              {featuredNews.map((item, idx) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  aria-label={`Slide ${idx + 1}`}
-                  onClick={() => setSlideIdx(idx)}
-                  className={`h-1.5 rounded-full transition-all duration-200 ${
-                    idx === safeIdx ? 'w-6 bg-[#F28DCB]' : 'w-1.5 bg-white/20 hover:bg-white/35'
-                  }`}
-                />
-              ))}
+          {config.maintenance.enabled && (
+            <div className="hairline-strong surface-1 flex items-center gap-3 rounded-[4px] px-4 py-2.5 text-xs">
+              <span className="bg-warn h-1.5 w-1.5 shrink-0" />
+              <span className="ink-1 font-medium">{copy.maintenanceLocked}</span>
+              <span className="ink-2 truncate">{config.maintenance.message}</span>
             </div>
           )}
+
+          {configFromCache && configWarning && (
+            <div className="hairline surface-1 ink-2 rounded-[4px] px-3 py-2 text-xs">
+              {configWarning}
+            </div>
+          )}
+
+          {/* Action Row */}
+          <div className="flex flex-wrap items-center gap-2.5 pt-1">
+            <button
+              type="button"
+              onMouseEnter={playHoverSound}
+              onPointerMove={handleCtaMove}
+              onPointerLeave={() => setCtaOffset({ x: 0, y: 0 })}
+              onClick={() => {
+                if (!busy && !lockedByMaintenance) onSyncAndPlay()
+              }}
+              disabled={busy || lockedByMaintenance}
+              className={`focus-ring relative inline-flex h-12 items-center justify-center overflow-hidden rounded-[6px] px-6 text-[13px] font-semibold tracking-[0.01em] transition-[background-color,border-color,opacity,transform] duration-150 disabled:cursor-not-allowed ${
+                busy
+                  ? 'hairline-strong surface-2 ink-1 min-w-[272px]'
+                  : 'btn-primary min-w-[196px]'
+              } ${lockedByMaintenance && !busy ? 'opacity-45' : ''}`}
+              style={
+                !busy && !lockedByMaintenance
+                  ? { transform: `translate3d(${ctaOffset.x}px, ${ctaOffset.y}px, 0)` }
+                  : undefined
+              }
+            >
+              {busy ? (
+                <>
+                  <span
+                    className="bg-accent absolute inset-y-0 left-0 opacity-25 transition-transform duration-200"
+                    style={{
+                      width: '100%',
+                      transformOrigin: 'left center',
+                      transform: `scaleX(${pct / 100})`
+                    }}
+                  />
+                  <span className="relative z-10 flex items-center gap-2 text-xs font-medium">
+                    <Loader2 className="ink-accent h-3.5 w-3.5 animate-spin" strokeWidth={1.5} />
+                    <span className="truncate">{progressLabel}</span>
+                    <span className="font-mono-num ink-accent">{Math.round(pct)}%</span>
+                  </span>
+                </>
+              ) : lockedByMaintenance ? (
+                <span>{copy.maintenanceLocked}</span>
+              ) : (
+                <span className="flex items-center gap-2">
+                  <Play className="h-3.5 w-3.5 fill-current" strokeWidth={1.5} />
+                  <span>{copy.syncAndPlay}</span>
+                </span>
+              )}
+            </button>
+
+            <button
+              type="button"
+              disabled={busy}
+              onMouseEnter={playHoverSound}
+              onClick={() => {
+                playClickSound()
+                onOpenRepair()
+              }}
+              className="btn-quiet inline-flex h-12 items-center gap-2 rounded-[6px] px-4 text-xs font-medium disabled:opacity-40"
+            >
+              <Wrench className="ink-2 h-3.5 w-3.5" strokeWidth={1.5} />
+              <span>{copy.repair}</span>
+            </button>
+
+            <button
+              type="button"
+              disabled={busy}
+              onMouseEnter={playHoverSound}
+              onClick={() => {
+                playClickSound()
+                onOpenCrashReport()
+              }}
+              className="btn-quiet inline-flex h-12 items-center gap-2 rounded-[6px] px-4 text-xs font-medium disabled:opacity-40"
+            >
+              <FileWarning className="ink-2 h-3.5 w-3.5" strokeWidth={1.5} />
+              <span>{copy.reportBug}</span>
+            </button>
+          </div>
+
+          {/* Concise live state line */}
+          <div className="min-h-[20px]">
+            {lastError ? (
+              <p className="ink-err text-xs">{lastError}</p>
+            ) : lastLaunchHint ? (
+              <p className="ink-accent text-xs">{lastLaunchHint}</p>
+            ) : busy && progress?.detail ? (
+              <p className="ink-3 font-mono-num truncate text-[11px]">{progress.detail}</p>
+            ) : (
+              <p className="ink-3 font-mono-num text-[11px]">
+                {packVersion ? `${copy.readyVersion} · v${packVersion}` : copy.ready}
+              </p>
+            )}
+          </div>
         </div>
-      ) : (
-        <div aria-hidden="true" />
-      )}
-    </section>
+
+        {/* Bottom Editorial News & Patch Notes Index */}
+        <div className="hairline-t flex min-h-0 flex-1 flex-col overflow-hidden">
+          <div className="hairline-b flex h-10 shrink-0 items-center justify-between px-8">
+            <span className="ink-2 text-xs font-medium">{copy.changelogTitle}</span>
+            <div className="flex items-center gap-4 text-[11px]">
+              {(
+                [
+                  { id: 'all', label: 'All' },
+                  { id: 'news', label: 'News' },
+                  { id: 'changelog', label: 'Patch' }
+                ] as const
+              ).map((f) => (
+                <button
+                  key={f.id}
+                  type="button"
+                  onClick={() => {
+                    playClickSound()
+                    setNewsFilter(f.id)
+                  }}
+                  className={`focus-ring rounded-[2px] transition-colors ${
+                    newsFilter === f.id ? 'ink-accent font-medium' : 'ink-3 hover:text-[var(--ink-1)]'
+                  }`}
+                >
+                  {f.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="studio-scroll flex-1 overflow-y-auto px-8">
+            {filteredNews.length === 0 ? (
+              <p className="ink-3 py-8 text-xs">—</p>
+            ) : (
+              <ul>
+                {filteredNews.map((item, idx) => {
+                  const isOpen = expandedId === item.id
+                  return (
+                    <li key={item.id} className="hairline-b">
+                      <button
+                        type="button"
+                        onClick={() => toggleExpand(item)}
+                        className="focus-ring flex w-full items-center justify-between gap-4 py-3 text-left transition-colors hover:text-[var(--ink-1)]"
+                      >
+                        <div className="flex min-w-0 items-center gap-3">
+                          <span className="font-mono-num ink-3 w-5 shrink-0 text-[11px]">
+                            {String(idx + 1).padStart(2, '0')}
+                          </span>
+                          <span
+                            className={`truncate text-[13px] ${
+                              isOpen ? 'ink-1 font-medium' : 'ink-2'
+                            }`}
+                          >
+                            {item.title}
+                          </span>
+                        </div>
+                        <div className="flex shrink-0 items-center gap-3">
+                          <span className="ink-3 text-[11px]">{item.tag}</span>
+                          <span className="font-mono-num ink-3 text-[11px]">{item.date}</span>
+                        </div>
+                      </button>
+
+                      {isOpen && (item.summary || item.url || item.imageUrl) && (
+                        <div className="flex gap-4 pb-4 pl-8">
+                          {item.imageUrl && (
+                            <img
+                              src={item.imageUrl}
+                              alt=""
+                              className="hairline h-16 w-28 shrink-0 rounded-[4px] object-cover"
+                            />
+                          )}
+                          <div className="min-w-0 space-y-1.5">
+                            {item.summary && (
+                              <p className="ink-2 text-xs leading-relaxed">{item.summary}</p>
+                            )}
+                            {item.url && (
+                              <button
+                                type="button"
+                                onClick={() => onOpenExternal(item.url)}
+                                className="focus-ring ink-accent inline-flex items-center gap-1 rounded-[2px] text-xs font-medium hover:opacity-80"
+                              >
+                                {copy.readMore}
+                                <ArrowUpRight className="h-3.5 w-3.5" strokeWidth={1.5} />
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      )}
+                    </li>
+                  )
+                })}
+              </ul>
+            )}
+          </div>
+        </div>
+      </section>
+
+      {/* Right Interactive Kinetic Stage */}
+      <KineticLogoStage config={config} packVersion={packVersion} />
+    </div>
   )
 }

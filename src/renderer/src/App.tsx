@@ -11,17 +11,13 @@ import type {
   UpdateStatus,
   WindowControlAction
 } from '@shared/types'
-import { ActionBar } from './components/ActionBar'
 import { CrashReportModal } from './components/CrashReportModal'
 import { HeroStage } from './components/HeroStage'
 import { LauncherRunningModal } from './components/LauncherRunningModal'
 import { ModsView } from './components/ModsView'
-import { NewsFeed } from './components/NewsFeed'
 import { ScreenshotsView } from './components/ScreenshotsView'
 import { SettingsView } from './components/SettingsView'
-import { SidebarRail, type NavTab } from './components/SidebarRail'
-import { SplashScreen } from './components/SplashScreen'
-import { TitleBar } from './components/TitleBar'
+import { TopNavBar, type NavTab } from './components/TopNavBar'
 import { UpdateBanner } from './components/UpdateBanner'
 import { getUiCopy } from './lib/i18n'
 import {
@@ -53,7 +49,7 @@ function createPreviewBootstrap(): BootstrapPayload {
         javaVersion: 17
       },
       manifestUrl: 'https://raw.githubusercontent.com/wasdfq/4edstudio-pack/main/manifest.json',
-      theme: { accentColor: '#F28DCB', heroImageUrl: '', heroVideoUrl: '' },
+      theme: { accentColor: '#F29BD9', heroImageUrl: '', heroVideoUrl: '' },
       links: {
         discord: 'https://discord.gg/4edstudio',
         rules: 'https://4edstudio.net/rules',
@@ -66,41 +62,31 @@ function createPreviewBootstrap(): BootstrapPayload {
           id: 'season-1',
           title: 'เปิดซีซั่น 1 อย่างเป็นทางการ',
           date: '2026-12-29',
-          tag: 'Announcement',
-          summary: 'เข้าเล่นเมือง RP พร้อมระบบไมค์เสียงใสและคอนฟิกเฉพาะของ 4Edstudio',
+          tag: 'News',
+          summary: 'เข้าเล่นเมือง RP พร้อมระบบเสียงไมค์และคอนฟิกเฉพาะของ 4Edstudio',
           url: 'https://4edstudio.net',
           imageUrl: '',
           kind: 'news'
         },
         {
+          id: 'patch-1-0-2',
+          title: 'Patch 1.0.2 — แยกคอนฟิกเสียงไมค์ seed-once',
+          date: '2026-12-29',
+          tag: 'Patch',
+          summary: 'ค่าไมโครโฟนที่ผู้เล่นปรับไว้จะไม่ถูกเขียนทับเวลาอัปเดตมอด',
+          url: '',
+          imageUrl: '',
+          kind: 'changelog'
+        },
+        {
           id: 'event-weekend',
-          title: 'กิจกรรมค่ำคืนเปิดเมืองวันเสาร์นี้',
+          title: 'รวมตัวคืนเปิดเมืองวันเสาร์นี้',
           date: '2026-12-28',
-          tag: 'Event',
-          summary: 'รวมตัวที่จัตุรัสกลางเมืองรับของที่ระลึกประจำซีซั่น',
+          tag: 'News',
+          summary: 'พบกันที่จัตุรัสกลางเมืองเพื่อร่วมเปิดเรื่องราวซีซั่นแรก',
           url: '',
           imageUrl: '',
           kind: 'news'
-        },
-        {
-          id: 'patch-1-0-2',
-          title: 'Patch 1.0.2 — ปรับสมดุลเสียงไมค์',
-          date: '2026-12-29',
-          tag: 'Patch Notes',
-          summary: 'แยกคอนฟิก Simple Voice Chat เป็นแบบ seed-once เพื่อไม่เขียนทับค่าที่ผู้เล่นตั้งไว้',
-          url: '',
-          imageUrl: '',
-          kind: 'changelog'
-        },
-        {
-          id: 'patch-1-0-1',
-          title: 'Patch 1.0.1 — เพิ่มระบบซิงก์มอด',
-          date: '2026-12-27',
-          tag: 'Changelog',
-          summary: 'โหลดเฉพาะไฟล์ที่เปลี่ยนแปลงด้วย SHA-256 และปักหมุด IP อัตโนมัติ',
-          url: '',
-          imageUrl: '',
-          kind: 'changelog'
         }
       ]
     },
@@ -130,8 +116,7 @@ function createPreviewBootstrap(): BootstrapPayload {
         { name: 'Steve', id: '8667ba71-b85a-4004-af54-457a9734eed7' },
         { name: 'Alex', id: 'ec561538-f3fd-461d-aff5-086b22154bce' },
         { name: 'Mina', id: '61699b2e-d327-4a01-91e0-b846d3d64878' },
-        { name: 'Kaito', id: '069a79f4-44e9-4726-a5be-fca90e38aaf5' },
-        { name: 'Sora', id: '853c80ef-3c37-49fd-aa49-938b674adae6' }
+        { name: 'Kaito', id: '069a79f4-44e9-4726-a5be-fca90e38aaf5' }
       ]
     },
     gameDir: 'C:\\Users\\Player\\AppData\\Roaming\\4edstudio-launcher\\game',
@@ -144,7 +129,6 @@ export function App() {
   const api = window.launcherAPI
   const [data, setData] = useState<BootstrapPayload | null>(null)
   const [bootError, setBootError] = useState('')
-  const [showSplash, setShowSplash] = useState(true)
   const [tab, setTab] = useState<NavTab>('home')
   const [refreshing, setRefreshing] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -172,11 +156,6 @@ export function App() {
   const [crashOk, setCrashOk] = useState<boolean | null>(null)
 
   useEffect(() => {
-    const splashTimer = window.setTimeout(() => setShowSplash(false), 820)
-    return () => window.clearTimeout(splashTimer)
-  }, [])
-
-  useEffect(() => {
     let active = true
     const init = async () => {
       try {
@@ -185,7 +164,7 @@ export function App() {
         setData(payload)
         setUiSoundsEnabled(payload.settings.uiSoundsEnabled)
         const accent = payload.config.theme.accentColor?.trim()
-        if (accent && accent.toLowerCase() !== '#e34da8') {
+        if (accent) {
           document.documentElement.style.setProperty('--accent', accent)
         }
       } catch (err) {
@@ -204,17 +183,19 @@ export function App() {
       prevUpdateDownloadedRef.current = status.downloaded
     })
 
-    // Silent automatic startup update check after splash reveal
     const updateTimer = api
       ? window.setTimeout(() => {
-          void api.checkForUpdate({ silent: true }).then((status) => {
-            if (!active) return
-            setUpdateStatus(status)
-            if (status.downloaded && !prevUpdateDownloadedRef.current) {
-              setUpdateBannerDismissed(false)
-            }
-            prevUpdateDownloadedRef.current = status.downloaded
-          }).catch(() => undefined)
+          void api
+            .checkForUpdate({ silent: true })
+            .then((status) => {
+              if (!active) return
+              setUpdateStatus(status)
+              if (status.downloaded && !prevUpdateDownloadedRef.current) {
+                setUpdateBannerDismissed(false)
+              }
+              prevUpdateDownloadedRef.current = status.downloaded
+            })
+            .catch(() => undefined)
         }, 1200)
       : undefined
 
@@ -226,7 +207,6 @@ export function App() {
     }
   }, [api])
 
-  // Load tab-specific data lazily
   useEffect(() => {
     if (!data) return
     if (tab === 'mods') {
@@ -277,13 +257,13 @@ export function App() {
 
   if (bootError) {
     return (
-      <div className="flex h-full w-full flex-col items-center justify-center gap-3 bg-[#0B0A0F] px-6 text-center">
-        <p className="font-display text-lg font-bold text-[#F6F4FA]">เปิดใช้งานไม่สำเร็จ</p>
-        <p className="max-w-md text-xs text-[#FF9BC0]">{bootError}</p>
+      <div className="surface-0 flex h-full w-full flex-col items-center justify-center gap-3 px-6 text-center">
+        <p className="font-display ink-1 text-lg font-medium">เปิดใช้งานไม่สำเร็จ</p>
+        <p className="ink-err max-w-md text-xs">{bootError}</p>
         <button
           type="button"
           onClick={() => window.location.reload()}
-          className="mt-2 h-9 rounded-xl bg-gradient-to-r from-[#F28DCB] to-[#A78BFA] px-4 text-xs font-bold text-[#0B0A0F]"
+          className="btn-primary mt-2 h-9 rounded-[4px] px-4 text-xs font-semibold"
         >
           ลองใหม่
         </button>
@@ -291,38 +271,21 @@ export function App() {
     )
   }
 
-  // Skeleton shimmer loading state before bootstrap completes
   if (!data) {
     return (
-      <div className="flex h-full w-full flex-col bg-[#0B0A0F]">
-        <AnimatePresence>{showSplash && <SplashScreen projectName="Project 4Edstudio" />}</AnimatePresence>
-        <div className="h-9 border-b border-white/6 bg-[#0E0C14]" />
+      <div className="surface-0 flex h-full w-full flex-col">
+        <div className="hairline-b h-12" />
         <div className="flex flex-1">
-          <div className="w-[76px] border-r border-white/6 bg-[#0E0C14]" />
-          <div className="flex flex-1 flex-col justify-between p-9">
-            <div className="skeleton-shimmer h-11 w-72 rounded-2xl" />
-            <div className="space-y-3">
-              <div className="skeleton-shimmer h-14 w-96 rounded-2xl" />
-              <div className="skeleton-shimmer h-8 w-64 rounded-xl" />
-            </div>
-            <div className="skeleton-shimmer h-24 w-full rounded-2xl" />
+          <div className="hairline-r w-[56%] p-8">
+            <div className="surface-1 h-full" />
           </div>
-          <div className="w-[34%] max-w-[380px] space-y-3 border-l border-white/6 bg-[#13111A] p-5">
-            <div className="skeleton-shimmer h-28 rounded-xl" />
-            <div className="skeleton-shimmer h-28 rounded-xl" />
-            <div className="skeleton-shimmer h-28 rounded-xl" />
-          </div>
+          <div className="drafting-grid flex-1" />
         </div>
       </div>
     )
   }
 
   const copy = getUiCopy(data.settings.language)
-  const featuredNews = data.config.news.filter((n) => n.kind !== 'changelog')
-  const changelogItems = data.config.news.filter((n) => n.kind === 'changelog')
-  const rightPanelItems = changelogItems.length > 0 ? changelogItems : data.config.news
-  const carouselItems = featuredNews.length > 0 ? featuredNews : data.config.news.slice(0, 1)
-
   const allowedStaff = (() => {
     if (data.settings.staffTestMode) return true
     if (!data.player) return false
@@ -373,7 +336,9 @@ export function App() {
         setBusy(false)
         setProgress(null)
         playSuccessSound()
-        setLastLaunchHint(`เปิด Minecraft Launcher แล้ว — กด Play ที่โปรไฟล์ ${data.config.projectName}`)
+        setLastLaunchHint(
+          `เปิด Minecraft Launcher แล้ว — กด Play ที่โปรไฟล์ ${data.config.projectName}`
+        )
       }, 1500)
       return
     }
@@ -502,7 +467,7 @@ export function App() {
     try {
       const res = await api.sendCrashReport(crashBundle)
       setCrashOk(res.ok)
-      setCrashMessage(res.ok ? 'ส่งรายงานให้ทีมงานเรียบร้อยแล้ว!' : res.error || 'ส่งไม่สำเร็จ')
+      setCrashMessage(res.ok ? 'ส่งรายงานให้ทีมงานเรียบร้อยแล้ว' : res.error || 'ส่งไม่สำเร็จ')
     } catch (err) {
       setCrashOk(false)
       setCrashMessage((err as Error).message || 'ส่งรายงานไม่สำเร็จ')
@@ -518,165 +483,109 @@ export function App() {
   }
 
   return (
-    <div className="relative flex h-full w-full flex-col overflow-hidden bg-[#0B0A0F]">
-      {/* Global corner ambient glows */}
-      <div
-        className="pointer-events-none absolute -left-24 -top-24 z-0 h-80 w-80 rounded-full blur-[120px]"
-        style={{ background: 'rgba(242,141,203,0.16)' }}
-      />
-      <div
-        className="pointer-events-none absolute -bottom-28 right-12 z-0 h-80 w-80 rounded-full blur-[130px]"
-        style={{ background: 'rgba(167,139,250,0.14)' }}
-      />
-
-      <AnimatePresence>{showSplash && <SplashScreen projectName={data.config.projectName} />}</AnimatePresence>
-
-      <TitleBar
+    <div className="surface-0 flex h-full w-full flex-col overflow-hidden">
+      <TopNavBar
         projectName={data.config.projectName}
         appVersion={data.appVersion}
+        activeTab={tab}
+        links={data.config.links}
+        player={data.player}
+        copy={copy}
+        onNavigate={setTab}
+        onOpenExternal={handleOpenExternal}
+        onSwitchAccount={() => void handleSwitchAccount()}
         onControl={handleWindowControl}
       />
 
-      <div className="relative z-10 flex min-h-0 flex-1">
-        <SidebarRail
-          activeTab={tab}
-          links={data.config.links}
-          player={data.player}
-          copy={copy}
-          onNavigate={setTab}
-          onOpenExternal={handleOpenExternal}
-          onSwitchAccount={() => void handleSwitchAccount()}
-        />
+      <AnimatePresence>
+        {updateStatus?.available && !updateBannerDismissed && (
+          <UpdateBanner
+            status={updateStatus}
+            copy={copy}
+            onInstall={() => void api?.installUpdate()}
+            onOpenDownload={handleOpenExternal}
+            onDismiss={() => setUpdateBannerDismissed(true)}
+          />
+        )}
+      </AnimatePresence>
 
-        <main className="flex min-w-0 flex-1 flex-col">
-          <AnimatePresence>
-            {updateStatus?.available && !updateBannerDismissed && (
-              <UpdateBanner
-                status={updateStatus}
-                copy={copy}
-                onInstall={() => void api?.installUpdate()}
-                onOpenDownload={handleOpenExternal}
-                onDismiss={() => setUpdateBannerDismissed(true)}
-              />
-            )}
-          </AnimatePresence>
-
-          <AnimatePresence mode="wait">
+      <main className="flex min-h-0 flex-1 flex-col">
+        <AnimatePresence mode="wait">
+          <motion.div
+            key={tab}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.14, ease: [0.22, 1, 0.36, 1] }}
+            className="flex min-h-0 flex-1 flex-col"
+          >
             {tab === 'home' && (
-              <motion.div
-                key="home"
-                initial={{ opacity: 0, y: 8 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -6 }}
-                transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-                className="flex min-h-0 flex-1 flex-col"
-              >
-                <div className="flex min-h-0 flex-1">
-                  <HeroStage
-                    config={data.config}
-                    configFromCache={data.configFromCache}
-                    configWarning={data.configWarning}
-                    serverStatus={data.serverStatus}
-                    featuredNews={carouselItems}
-                    refreshing={refreshing}
-                    copy={copy}
-                    onRefresh={() => void handleRefresh()}
-                    onOpenExternal={handleOpenExternal}
-                  />
-                  <NewsFeed
-                    items={rightPanelItems}
-                    copy={copy}
-                    onOpenExternal={handleOpenExternal}
-                  />
-                </div>
-
-                <ActionBar
-                  busy={busy}
-                  lockedByMaintenance={lockedByMaintenance}
-                  progress={progress}
-                  lastLaunchHint={lastLaunchHint}
-                  lastError={lastError}
-                  packVersion={data.settings.lastPackVersion}
-                  copy={copy}
-                  onSyncAndPlay={() => void handleSyncAndPlay()}
-                  onOpenRepair={() => setTab('settings')}
-                  onOpenCrashReport={() => void handleOpenCrashReport()}
-                />
-              </motion.div>
+              <HeroStage
+                config={data.config}
+                configFromCache={data.configFromCache}
+                configWarning={data.configWarning}
+                serverStatus={data.serverStatus}
+                refreshing={refreshing}
+                busy={busy}
+                lockedByMaintenance={lockedByMaintenance}
+                progress={progress}
+                lastLaunchHint={lastLaunchHint}
+                lastError={lastError}
+                packVersion={data.settings.lastPackVersion}
+                copy={copy}
+                onRefresh={() => void handleRefresh()}
+                onSyncAndPlay={() => void handleSyncAndPlay()}
+                onOpenRepair={() => setTab('settings')}
+                onOpenCrashReport={() => void handleOpenCrashReport()}
+                onOpenExternal={handleOpenExternal}
+              />
             )}
 
             {tab === 'mods' && (
-              <motion.div
-                key="mods"
-                initial={{ opacity: 0, y: 8 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -6 }}
-                transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-                className="flex min-h-0 flex-1 flex-col"
-              >
-                <ModsView
-                  mods={mods}
-                  loading={modsLoading}
-                  copy={copy}
-                  onOpenModsFolder={() => void api?.openModsFolder()}
-                />
-              </motion.div>
+              <ModsView
+                mods={mods}
+                loading={modsLoading}
+                copy={copy}
+                onOpenModsFolder={() => void api?.openModsFolder()}
+              />
             )}
 
             {tab === 'screenshots' && (
-              <motion.div
-                key="screenshots"
-                initial={{ opacity: 0, y: 8 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -6 }}
-                transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-                className="flex min-h-0 flex-1 flex-col"
-              >
-                <ScreenshotsView
-                  screenshots={screenshots}
-                  loading={shotsLoading}
-                  copy={copy}
-                  onOpenFolder={() => void api?.openScreenshotsFolder()}
-                  onOpenFile={(fileName) => void api?.openScreenshot(fileName)}
-                />
-              </motion.div>
+              <ScreenshotsView
+                screenshots={screenshots}
+                loading={shotsLoading}
+                copy={copy}
+                onOpenFolder={() => void api?.openScreenshotsFolder()}
+                onOpenFile={(fileName) => void api?.openScreenshot(fileName)}
+              />
             )}
 
             {tab === 'settings' && (
-              <motion.div
-                key="settings"
-                initial={{ opacity: 0, y: 8 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -6 }}
-                transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-                className="flex min-h-0 flex-1 flex-col"
-              >
-                <SettingsView
-                  appVersion={data.appVersion}
-                  platform={data.platform}
-                  totalSystemBytes={data.totalSystemBytes}
-                  recommendedRamGb={data.recommendedRamGb}
-                  settings={data.settings}
-                  gameDir={data.gameDir}
-                  minecraftDir={data.minecraftDir}
-                  pathValidation={pathValidation}
-                  updateStatus={updateStatus}
-                  busy={busy}
-                  copy={copy}
-                  onSaveSettings={handleSaveSettings}
-                  onPickDirectory={async (title) => (api ? api.pickDirectory(title) : null)}
-                  onPickFile={async (title) => (api ? api.pickFile(title) : null)}
-                  onOpenGameFolder={() => void api?.openGameFolder()}
-                  onRepair={(resetSeed) => void handleRepair(resetSeed)}
-                  onCheckUpdate={() => void api?.checkForUpdate()}
-                  onInstallUpdate={() => void api?.installUpdate()}
-                  onOpenExternal={handleOpenExternal}
-                />
-              </motion.div>
+              <SettingsView
+                appVersion={data.appVersion}
+                platform={data.platform}
+                totalSystemBytes={data.totalSystemBytes}
+                recommendedRamGb={data.recommendedRamGb}
+                settings={data.settings}
+                gameDir={data.gameDir}
+                minecraftDir={data.minecraftDir}
+                pathValidation={pathValidation}
+                updateStatus={updateStatus}
+                busy={busy}
+                copy={copy}
+                onSaveSettings={handleSaveSettings}
+                onPickDirectory={async (title) => (api ? api.pickDirectory(title) : null)}
+                onPickFile={async (title) => (api ? api.pickFile(title) : null)}
+                onOpenGameFolder={() => void api?.openGameFolder()}
+                onRepair={(resetSeed) => void handleRepair(resetSeed)}
+                onCheckUpdate={() => void api?.checkForUpdate()}
+                onInstallUpdate={() => void api?.installUpdate()}
+                onOpenExternal={handleOpenExternal}
+              />
             )}
-          </AnimatePresence>
-        </main>
-      </div>
+          </motion.div>
+        </AnimatePresence>
+      </main>
 
       <LauncherRunningModal
         open={launcherModalOpen}

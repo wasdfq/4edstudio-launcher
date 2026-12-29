@@ -1,0 +1,19 @@
+:root {
+  --bg-0: #0a0a0b;
+  --bg-1: #111113;
+  --bg-2: #18181b;
+  --line: rgba(255, 255, 255, 0.08);
+  --line-strong: rgba(255, 255, 255, 0.18);
+  --ink-1: #f2f2f2;
+  --ink-2: #a1a1a6;
+  --ink-3: #85858d;
+  --accent: #f29bd9;
+  --accent-ink: #0a0a0b;
+  --ok: #4cc38a;
+  --warn: #e5a93b;
+  --err: #e5484d;
+  --font-display: 'Space Grotesk', 'IBM Plex Sans Thai', system-ui, sans-serif;
+  --font-body: 'IBM Plex Sans Thai', 'Space Grotesk', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+}
