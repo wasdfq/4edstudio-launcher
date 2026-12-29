@@ -9,12 +9,12 @@ const discordRpc = new DiscordRpcManager()
 const REMOTE_CONFIG_URL =
   import.meta.env.VITE_REMOTE_CONFIG_URL ??
   process.env.REMOTE_CONFIG_URL ??
-  'https://raw.githubusercontent.com/<owner>/<pack-repo>/main/config.json'
+  'https://raw.githubusercontent.com/wasdfq/4edstudio-pack/main/config.json'
 
 const LAUNCHER_REPO_SLUG =
   import.meta.env.VITE_LAUNCHER_REPO ??
   process.env.LAUNCHER_REPO ??
-  '<owner>/4edstudio-launcher'
+  'wasdfq/4edstudio-launcher'
 
 function createMainWindow(): void {
   mainWindow = new BrowserWindow({

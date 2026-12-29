@@ -17,7 +17,7 @@
     "loaderVersion": "0.16.9",
     "javaVersion": 17
   },
-  "manifestUrl": "https://raw.githubusercontent.com/<owner>/4edstudio-pack/main/manifest.json",
+  "manifestUrl": "https://raw.githubusercontent.com/wasdfq/4edstudio-pack/main/manifest.json",
   "theme": {
     "accentColor": "#E34DA8",
     "heroImageUrl": ""

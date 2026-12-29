@@ -36,5 +36,5 @@ dmg:
   title: Project 4Edstudio ${version}
 publish:
   provider: github
-  owner: 4Edstudio
+  owner: wasdfq
   repo: 4edstudio-launcher
