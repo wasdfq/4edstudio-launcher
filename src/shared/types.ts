@@ -1,0 +1,230 @@
+export type ModLoaderType = 'fabric' | 'forge' | 'neoforge' | 'vanilla'
+
+export type FileSyncPolicy = 'sync' | 'seed-once'
+
+export interface RuntimeConfig {
+  minecraftVersion: string
+  modLoader: ModLoaderType
+  loaderVersion: string
+  javaVersion: number
+}
+
+export interface ServerConfig {
+  name: string
+  host: string
+  port: number
+  pinToServerList: boolean
+}
+
+export interface MaintenanceConfig {
+  enabled: boolean
+  message: string
+  allowedNames: string[]
+}
+
+export interface ThemeConfig {
+  accentColor: string
+  heroImageUrl: string
+}
+
+export interface LinksConfig {
+  discord: string
+  rules: string
+  website: string
+}
+
+export interface DiscordRpcConfig {
+  enabled: boolean
+  clientId: string
+  details: string
+  state: string
+}
+
+export interface CrashReportConfig {
+  webhookUrl: string
+}
+
+export interface NewsItem {
+  id: string
+  title: string
+  date: string
+  tag: string
+  summary: string
+  url: string
+}
+
+export interface RemoteConfig {
+  projectName: string
+  server: ServerConfig
+  maintenance: MaintenanceConfig
+  runtime: RuntimeConfig
+  manifestUrl: string
+  theme: ThemeConfig
+  links: LinksConfig
+  discordRpc: DiscordRpcConfig
+  crashReport: CrashReportConfig
+  news: NewsItem[]
+}
+
+export interface ManifestFileEntry {
+  path: string
+  sha256: string
+  size: number
+  policy: FileSyncPolicy
+  url: string
+}
+
+export interface PackManifest {
+  packVersion: string
+  generatedAt: string
+  managedDirs: string[]
+  preservedPaths: string[]
+  files: ManifestFileEntry[]
+}
+
+export interface LauncherSettings {
+  ramGb: number | 'auto'
+  customMinecraftDir: string
+  customLauncherPath: string
+  staffTestMode: boolean
+  lastPackVersion: string
+  lastInstalledVersionId: string
+}
+
+export interface DetectedPlayer {
+  name: string
+  uuid: string
+}
+
+export interface ServerStatus {
+  online: boolean
+  latencyMs: number | null
+  playersOnline: number
+  playersMax: number
+  motd: string
+  versionName: string
+  error?: string
+}
+
+export type SyncStage =
+  | 'idle'
+  | 'checking'
+  | 'java'
+  | 'loader'
+  | 'mods'
+  | 'servers'
+  | 'profile'
+  | 'launching'
+  | 'done'
+  | 'error'
+
+export interface SyncProgressEvent {
+  stage: SyncStage
+  message: string
+  percent: number
+  detail?: string
+}
+
+export type SyncResult =
+  | {
+      status: 'launched'
+      versionId: string
+      packVersion: string
+      downloadedCount: number
+      deletedCount: number
+      launchMethod: string
+    }
+  | {
+      status: 'repaired'
+      packVersion: string
+      downloadedCount: number
+      deletedCount: number
+    }
+  | {
+      status: 'launcher-running'
+      message: string
+    }
+  | {
+      status: 'maintenance'
+      message: string
+    }
+  | {
+      status: 'error'
+      message: string
+    }
+
+export interface CrashReportBundle {
+  createdAt: string
+  packVersion: string
+  runtimeSummary: string
+  playerName: string
+  ramGb: number
+  osSummary: string
+  crashFileName: string | null
+  summaryText: string
+  fullAttachmentText: string
+}
+
+export interface CrashReportSendResult {
+  ok: boolean
+  status?: number
+  error?: string
+}
+
+export interface UpdateStatus {
+  checked: boolean
+  available: boolean
+  currentVersion: string
+  latestVersion: string
+  downloadUrl: string
+  canAutoInstall: boolean
+  downloaded: boolean
+  downloading: boolean
+  progressPercent: number
+  error?: string
+}
+
+export interface BootstrapPayload {
+  appVersion: string
+  platform: 'win32' | 'darwin' | 'linux' | string
+  totalSystemBytes: number
+  recommendedRamGb: number
+  config: RemoteConfig
+  configFromCache: boolean
+  configWarning?: string
+  settings: LauncherSettings
+  player: DetectedPlayer | null
+  serverStatus: ServerStatus
+  gameDir: string
+  minecraftDir: string
+  launcherDetected: boolean
+}
+
+export type WindowControlAction = 'minimize' | 'maximize' | 'close'
+
+export interface LauncherApi {
+  getBootstrap: () => Promise<BootstrapPayload>
+  refreshStatus: () => Promise<{
+    config: RemoteConfig
+    configFromCache: boolean
+    configWarning?: string
+    serverStatus: ServerStatus
+    player: DetectedPlayer | null
+  }>
+  syncAndPlay: () => Promise<SyncResult>
+  repairPack: (opts: { resetSeedConfigs: boolean }) => Promise<SyncResult>
+  closeOfficialLauncher: () => Promise<boolean>
+  getSettings: () => Promise<LauncherSettings>
+  saveSettings: (settings: LauncherSettings) => Promise<LauncherSettings>
+  pickDirectory: (title: string) => Promise<string | null>
+  pickFile: (title: string) => Promise<string | null>
+  openGameFolder: () => Promise<boolean>
+  openExternal: (url: string) => Promise<boolean>
+  collectCrashReport: () => Promise<CrashReportBundle>
+  sendCrashReport: (bundle: CrashReportBundle) => Promise<CrashReportSendResult>
+  checkForUpdate: () => Promise<UpdateStatus>
+  installUpdate: () => Promise<boolean>
+  windowControl: (action: WindowControlAction) => void
+  onSyncProgress: (callback: (event: SyncProgressEvent) => void) => () => void
+  onUpdateStatus: (callback: (status: UpdateStatus) => void) => () => void
+}

@@ -1,0 +1,278 @@
+import fs from 'node:fs/promises'
+import os from 'node:os'
+import { BrowserWindow, app, dialog, ipcMain, shell } from 'electron'
+import { calculateRecommendedRamGb, clampRamGb } from '../shared/ram'
+import type {
+  BootstrapPayload,
+  CrashReportBundle,
+  LauncherSettings,
+  SyncProgressEvent,
+  UpdateStatus,
+  WindowControlAction
+} from '../shared/types'
+import { loadRemoteConfig } from './config-service'
+import { collectCrashReport, sendCrashReportToWebhook } from './crash-reporter'
+import { DiscordRpcManager } from './discord-rpc'
+import { detectOfficialLauncherExecutable } from './launcher-opener'
+import { getLauncherPaths } from './paths'
+import { closeOfficialLauncher, detectActivePlayerName } from './profile-patcher'
+import { pingMinecraftServer } from './server-ping'
+import { loadSettings, saveSettings } from './settings-store'
+import { runSyncPipeline } from './sync-orchestrator'
+import { AppUpdaterService } from './updater'
+
+export interface IpcSetupContext {
+  getWindow: () => BrowserWindow | null
+  remoteConfigUrl: string
+  launcherRepoSlug: string
+  discordRpc: DiscordRpcManager
+}
+
+function isAllowedExternalUrl(rawUrl: string): boolean {
+  try {
+    const parsed = new URL(rawUrl)
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:'
+  } catch {
+    return false
+  }
+}
+
+export function registerIpcHandlers(ctx: IpcSetupContext): void {
+  const userDataDir = app.getPath('userData')
+  let latestConfigWebhook = ''
+  let latestRuntimeSummary = 'MC 1.20.1 / fabric'
+  let latestPackVersion = ''
+  let syncInFlight = false
+
+  const sendUpdateStatus = (status: UpdateStatus) => {
+    const win = ctx.getWindow()
+    if (win && !win.isDestroyed()) {
+      win.webContents.send('launcher:update-status', status)
+    }
+  }
+
+  const updater = new AppUpdaterService(ctx.launcherRepoSlug, sendUpdateStatus)
+
+  const sendSyncProgress = (event: SyncProgressEvent) => {
+    const win = ctx.getWindow()
+    if (win && !win.isDestroyed()) {
+      win.webContents.send('launcher:sync-progress', event)
+    }
+  }
+
+  ipcMain.handle('launcher:get-bootstrap', async (): Promise<BootstrapPayload> => {
+    const basePaths = getLauncherPaths(userDataDir)
+    const settings = await loadSettings(basePaths.settingsFile)
+    const paths = getLauncherPaths(userDataDir, settings.customMinecraftDir)
+    const totalSystemBytes = os.totalmem()
+    const recommendedRamGb = calculateRecommendedRamGb(totalSystemBytes)
+
+    const { config, fromCache, warning } = await loadRemoteConfig(
+      ctx.remoteConfigUrl,
+      paths.configCacheFile
+    )
+    latestConfigWebhook = config.crashReport.webhookUrl
+    latestRuntimeSummary = `MC ${config.runtime.minecraftVersion} / ${config.runtime.modLoader} ${config.runtime.loaderVersion}`.trim()
+    latestPackVersion = settings.lastPackVersion
+
+    void ctx.discordRpc.init(config.discordRpc)
+
+    const [player, serverStatus, launcherExec] = await Promise.all([
+      detectActivePlayerName(paths.accountsJsonPath),
+      pingMinecraftServer(config.server.host, config.server.port, 4500),
+      detectOfficialLauncherExecutable(process.platform, settings.customLauncherPath)
+    ])
+
+    return {
+      appVersion: app.getVersion(),
+      platform: process.platform,
+      totalSystemBytes,
+      recommendedRamGb,
+      config,
+      configFromCache: fromCache,
+      configWarning: warning,
+      settings,
+      player,
+      serverStatus,
+      gameDir: paths.gameDir,
+      minecraftDir: paths.minecraftDir,
+      launcherDetected: Boolean(launcherExec)
+    }
+  })
+
+  ipcMain.handle('launcher:refresh-status', async () => {
+    const basePaths = getLauncherPaths(userDataDir)
+    const settings = await loadSettings(basePaths.settingsFile)
+    const paths = getLauncherPaths(userDataDir, settings.customMinecraftDir)
+
+    const { config, fromCache, warning } = await loadRemoteConfig(
+      ctx.remoteConfigUrl,
+      paths.configCacheFile
+    )
+    latestConfigWebhook = config.crashReport.webhookUrl
+    latestRuntimeSummary = `MC ${config.runtime.minecraftVersion} / ${config.runtime.modLoader} ${config.runtime.loaderVersion}`.trim()
+
+    const [serverStatus, player] = await Promise.all([
+      pingMinecraftServer(config.server.host, config.server.port, 4500),
+      detectActivePlayerName(paths.accountsJsonPath)
+    ])
+
+    return { config, configFromCache: fromCache, configWarning: warning, serverStatus, player }
+  })
+
+  ipcMain.handle('launcher:sync-and-play', async () => {
+    if (syncInFlight) {
+      return { status: 'error', message: 'กำลังดำเนินการซิงก์อยู่แล้ว กรุณารอสักครู่' }
+    }
+    syncInFlight = true
+    try {
+      const res = await runSyncPipeline({
+        userDataDir,
+        remoteConfigUrl: ctx.remoteConfigUrl,
+        repair: false,
+        onProgress: sendSyncProgress
+      })
+      if (res.status === 'launched') {
+        latestPackVersion = res.packVersion
+      }
+      return res
+    } finally {
+      syncInFlight = false
+    }
+  })
+
+  ipcMain.handle(
+    'launcher:repair-pack',
+    async (_event, opts: { resetSeedConfigs?: boolean }) => {
+      if (syncInFlight) {
+        return { status: 'error', message: 'กำลังดำเนินการซิงก์อยู่แล้ว กรุณารอสักครู่' }
+      }
+      syncInFlight = true
+      try {
+        const res = await runSyncPipeline({
+          userDataDir,
+          remoteConfigUrl: ctx.remoteConfigUrl,
+          repair: true,
+          resetSeedConfigs: Boolean(opts?.resetSeedConfigs),
+          onProgress: sendSyncProgress
+        })
+        if (res.status === 'repaired') {
+          latestPackVersion = res.packVersion
+        }
+        return res
+      } finally {
+        syncInFlight = false
+      }
+    }
+  )
+
+  ipcMain.handle('launcher:close-official', async () => {
+    return closeOfficialLauncher(process.platform)
+  })
+
+  ipcMain.handle('launcher:get-settings', async () => {
+    const paths = getLauncherPaths(userDataDir)
+    return loadSettings(paths.settingsFile)
+  })
+
+  ipcMain.handle('launcher:save-settings', async (_event, next: LauncherSettings) => {
+    const paths = getLauncherPaths(userDataDir)
+    const totalMem = os.totalmem()
+    const sanitized: LauncherSettings = {
+      ramGb: next.ramGb === 'auto' ? 'auto' : clampRamGb(next.ramGb, totalMem),
+      customMinecraftDir: typeof next.customMinecraftDir === 'string' ? next.customMinecraftDir.trim() : '',
+      customLauncherPath: typeof next.customLauncherPath === 'string' ? next.customLauncherPath.trim() : '',
+      staffTestMode: Boolean(next.staffTestMode),
+      lastPackVersion: typeof next.lastPackVersion === 'string' ? next.lastPackVersion : '',
+      lastInstalledVersionId:
+        typeof next.lastInstalledVersionId === 'string' ? next.lastInstalledVersionId : ''
+    }
+    return saveSettings(paths.settingsFile, sanitized)
+  })
+
+  ipcMain.handle('launcher:pick-directory', async (_event, title: string) => {
+    const win = ctx.getWindow()
+    const options: Electron.OpenDialogOptions = {
+      title: title || 'เลือกโฟลเดอร์',
+      properties: ['openDirectory']
+    }
+    const res = win
+      ? await dialog.showOpenDialog(win, options)
+      : await dialog.showOpenDialog(options)
+    return res.canceled ? null : (res.filePaths[0] ?? null)
+  })
+
+  ipcMain.handle('launcher:pick-file', async (_event, title: string) => {
+    const win = ctx.getWindow()
+    const options: Electron.OpenDialogOptions = {
+      title: title || 'เลือกไฟล์โปรแกรม',
+      properties: ['openFile']
+    }
+    const res = win
+      ? await dialog.showOpenDialog(win, options)
+      : await dialog.showOpenDialog(options)
+    return res.canceled ? null : (res.filePaths[0] ?? null)
+  })
+
+  ipcMain.handle('launcher:open-game-folder', async () => {
+    const paths = getLauncherPaths(userDataDir)
+    await fs.mkdir(paths.gameDir, { recursive: true })
+    const err = await shell.openPath(paths.gameDir)
+    return err === ''
+  })
+
+  ipcMain.handle('launcher:open-external', async (_event, url: string) => {
+    if (!isAllowedExternalUrl(url)) return false
+    await shell.openExternal(url)
+    return true
+  })
+
+  ipcMain.handle('launcher:collect-crash-report', async () => {
+    const basePaths = getLauncherPaths(userDataDir)
+    const settings = await loadSettings(basePaths.settingsFile)
+    const paths = getLauncherPaths(userDataDir, settings.customMinecraftDir)
+    const player = await detectActivePlayerName(paths.accountsJsonPath)
+    const totalMem = os.totalmem()
+    const ramGb =
+      settings.ramGb === 'auto'
+        ? calculateRecommendedRamGb(totalMem)
+        : clampRamGb(settings.ramGb, totalMem)
+
+    return collectCrashReport({
+      gameDir: paths.gameDir,
+      packVersion: latestPackVersion || settings.lastPackVersion || 'unknown',
+      ramGb,
+      runtimeSummary: latestRuntimeSummary,
+      playerName: player?.name
+    })
+  })
+
+  ipcMain.handle('launcher:send-crash-report', async (_event, bundle: CrashReportBundle) => {
+    const basePaths = getLauncherPaths(userDataDir)
+    const settings = await loadSettings(basePaths.settingsFile)
+    const paths = getLauncherPaths(userDataDir, settings.customMinecraftDir)
+    const { config } = await loadRemoteConfig(ctx.remoteConfigUrl, paths.configCacheFile)
+    latestConfigWebhook = config.crashReport.webhookUrl || latestConfigWebhook
+    return sendCrashReportToWebhook(latestConfigWebhook, bundle)
+  })
+
+  ipcMain.handle('launcher:check-update', async () => {
+    return updater.checkForUpdates()
+  })
+
+  ipcMain.handle('launcher:install-update', async () => {
+    return updater.installDownloadedUpdate()
+  })
+
+  ipcMain.on('launcher:window-control', (_event, action: WindowControlAction) => {
+    const win = ctx.getWindow()
+    if (!win || win.isDestroyed()) return
+    if (action === 'minimize') win.minimize()
+    else if (action === 'maximize') {
+      if (win.isMaximized()) win.unmaximize()
+      else win.maximize()
+    } else if (action === 'close') {
+      win.close()
+    }
+  })
+}

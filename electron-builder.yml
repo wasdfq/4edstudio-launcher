@@ -1,0 +1,40 @@
+appId: studio.4ed.launcher
+productName: Project 4Edstudio
+copyright: Copyright © 2026 4Edstudio
+directories:
+  buildResources: build
+  output: dist
+files:
+  - out/**/*
+  - build/icon.png
+  - package.json
+asar: true
+win:
+  icon: build/icon.ico
+  target:
+    - target: nsis
+      arch:
+        - x64
+  artifactName: Project-4Edstudio-Setup-${version}.${ext}
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: Project 4Edstudio
+mac:
+  icon: build/icon.png
+  category: public.app-category.games
+  target:
+    - target: dmg
+      arch:
+        - arm64
+        - x64
+  artifactName: Project-4Edstudio-${version}-${arch}.${ext}
+dmg:
+  title: Project 4Edstudio ${version}
+publish:
+  provider: github
+  owner: 4Edstudio
+  repo: 4edstudio-launcher

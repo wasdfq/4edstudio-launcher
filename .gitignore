@@ -1,0 +1,14 @@
+node_modules/
+out/
+dist/
+release/
+.env
+.env.local
+*.bak
+*.corrupt.bak
+*.part
+*.tmp
+.DS_Store
+Thumbs.db
+pack-example/pack-source/sync/mods/*.jar
+pack-example/manifest.json
