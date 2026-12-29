@@ -19,8 +19,9 @@
   },
   "manifestUrl": "https://raw.githubusercontent.com/wasdfq/4edstudio-pack/main/manifest.json",
   "theme": {
-    "accentColor": "#E34DA8",
-    "heroImageUrl": ""
+    "accentColor": "#F28DCB",
+    "heroImageUrl": "",
+    "heroVideoUrl": ""
   },
   "links": {
     "discord": "https://discord.gg/example",
@@ -42,8 +43,10 @@
       "title": "ยินดีต้อนรับสู่ Project 4Edstudio",
       "date": "2026-12-29",
       "tag": "Announcement",
-      "summary": "กด Sync & Play เพื่อให้ระบบลง Java, Fabric และมอดทั้งหมดให้อัตโนมัติ แล้วเข้าเล่นผ่าน Minecraft Launcher ของแท้ได้เลย",
-      "url": ""
+      "summary": "กด Sync & Play เพื่อเริ่มซิงก์มอดและเข้าเล่นผ่าน Minecraft Launcher ของแท้ได้เลย",
+      "url": "",
+      "imageUrl": "",
+      "kind": "news"
     }
   ]
 }

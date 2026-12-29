@@ -27,7 +27,14 @@ describe('server-ping', () => {
   it('reads online status, player counts, and MOTD from Minecraft SLP server', async () => {
     const payloadJson = JSON.stringify({
       version: { name: 'Fabric 1.20.1', protocol: 763 },
-      players: { max: 100, online: 24 },
+      players: {
+        max: 100,
+        online: 24,
+        sample: [
+          { name: 'NatsuRP', id: '00000000-0000-0000-0000-000000000001' },
+          { name: 'Mina', id: '00000000-0000-0000-0000-000000000002' }
+        ]
+      },
       description: { text: '§dProject 4Edstudio ', extra: [{ text: 'Season 1' }] }
     })
 
@@ -49,6 +56,8 @@ describe('server-ping', () => {
     expect(status.playersMax).toBe(100)
     expect(status.versionName).toBe('Fabric 1.20.1')
     expect(status.motd).toBe('Project 4Edstudio Season 1')
+    expect(status.playersSample).toHaveLength(2)
+    expect(status.playersSample[0].name).toBe('NatsuRP')
     expect(typeof status.latencyMs).toBe('number')
   })
 

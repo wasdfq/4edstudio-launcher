@@ -25,7 +25,8 @@ describe('schemas & path traversal guard', () => {
         manifestUrl: 'https://raw.githubusercontent.com/4Edstudio/pack/main/manifest.json'
       })
       expect(cfg.runtime.modLoader).toBe(loader)
-      expect(cfg.theme.accentColor).toBe('#E34DA8')
+      expect(cfg.theme.accentColor).toBe('#F28DCB')
+      expect(cfg.theme.heroVideoUrl).toBe('')
     }
   })
 
@@ -135,6 +136,29 @@ describe('schemas & path traversal guard', () => {
         manifestUrl: 'http://insecure.example.com/manifest.json'
       })
     ).toThrow(/https/i)
+  })
+
+  it('parses heroVideoUrl and news imageUrl/kind with backwards-compatible defaults', () => {
+    const cfg = validateRemoteConfig({
+      server: { host: 'play.4edstudio.net', port: 25565 },
+      runtime: { minecraftVersion: '1.20.1', modLoader: 'fabric', javaVersion: 17 },
+      manifestUrl: 'https://raw.githubusercontent.com/wasdfq/4edstudio-pack/main/manifest.json',
+      theme: {
+        accentColor: '#F28DCB',
+        heroImageUrl: 'https://cdn.example.com/hero.png',
+        heroVideoUrl: 'https://cdn.example.com/loop.mp4'
+      },
+      news: [
+        { id: 'n1', title: 'News 1', imageUrl: 'https://cdn.example.com/thumb.png', kind: 'news' },
+        { id: 'c1', title: 'Patch 1.2', kind: 'changelog' },
+        { id: 'old', title: 'Legacy News' }
+      ]
+    })
+
+    expect(cfg.theme.heroVideoUrl).toBe('https://cdn.example.com/loop.mp4')
+    expect(cfg.news[0]).toMatchObject({ imageUrl: 'https://cdn.example.com/thumb.png', kind: 'news' })
+    expect(cfg.news[1]).toMatchObject({ imageUrl: '', kind: 'changelog' })
+    expect(cfg.news[2]).toMatchObject({ imageUrl: '', kind: 'news' })
   })
 })
 

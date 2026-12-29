@@ -9,24 +9,27 @@ interface TitleBarProps {
 
 export function TitleBar({ projectName, appVersion, onControl }: TitleBarProps) {
   return (
-    <header className="titlebar-drag flex h-9 shrink-0 items-center justify-between border-b border-[#272733] bg-[#08080A] px-4 select-none">
+    <header className="titlebar-drag relative z-30 flex h-9 shrink-0 items-center justify-between border-b border-[rgba(255,255,255,0.06)] bg-[#0B0A0F]/90 px-4 backdrop-blur-md select-none">
       <div className="flex items-center gap-2.5 text-xs">
         <span
           className="h-1.5 w-1.5 rounded-full"
-          style={{ backgroundColor: 'var(--accent-soft)' }}
+          style={{
+            background: 'linear-gradient(135deg, var(--accent), var(--accent-2))',
+            boxShadow: '0 0 8px var(--glow)'
+          }}
         />
-        <span className="font-display font-semibold tracking-wide text-[#F4F4F6]">
+        <span className="font-display font-semibold tracking-wide text-[#F6F4FA]">
           {projectName}
         </span>
-        <span className="text-[#6F6F80]">v{appVersion}</span>
+        <span className="font-numeric text-[11px] text-[#7D778C]">v{appVersion}</span>
       </div>
 
-      <div className="titlebar-no-drag flex h-full items-center -mr-2">
+      <div className="titlebar-no-drag -mr-2 flex h-full items-center">
         <button
           type="button"
           aria-label="Minimize"
           onClick={() => onControl('minimize')}
-          className="flex h-full w-10 items-center justify-center text-[#8E8E9E] transition-colors hover:bg-[#17171F] hover:text-[#F4F4F6]"
+          className="flex h-full w-10 items-center justify-center text-[#9892A6] transition-colors hover:bg-white/5 hover:text-[#F6F4FA]"
         >
           <Minus className="h-3.5 w-3.5" />
         </button>
@@ -34,7 +37,7 @@ export function TitleBar({ projectName, appVersion, onControl }: TitleBarProps) 
           type="button"
           aria-label="Maximize"
           onClick={() => onControl('maximize')}
-          className="flex h-full w-10 items-center justify-center text-[#8E8E9E] transition-colors hover:bg-[#17171F] hover:text-[#F4F4F6]"
+          className="flex h-full w-10 items-center justify-center text-[#9892A6] transition-colors hover:bg-white/5 hover:text-[#F6F4FA]"
         >
           <Square className="h-3 w-3" />
         </button>
@@ -42,7 +45,7 @@ export function TitleBar({ projectName, appVersion, onControl }: TitleBarProps) 
           type="button"
           aria-label="Close"
           onClick={() => onControl('close')}
-          className="flex h-full w-10 items-center justify-center text-[#8E8E9E] transition-colors hover:bg-[#D9386A] hover:text-white"
+          className="flex h-full w-10 items-center justify-center text-[#9892A6] transition-colors hover:bg-[#E11D6F] hover:text-white"
         >
           <X className="h-3.5 w-3.5" />
         </button>

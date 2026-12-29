@@ -24,8 +24,9 @@ export const FALLBACK_REMOTE_CONFIG: RemoteConfig = {
   },
   manifestUrl: '',
   theme: {
-    accentColor: '#E34DA8',
-    heroImageUrl: ''
+    accentColor: '#F28DCB',
+    heroImageUrl: '',
+    heroVideoUrl: ''
   },
   links: {
     discord: '',
@@ -49,7 +50,9 @@ export const FALLBACK_REMOTE_CONFIG: RemoteConfig = {
       tag: 'Setup',
       summary:
         'กรุณาตั้งค่า VITE_REMOTE_CONFIG_URL ในไฟล์ .env ให้ชี้ไปยังไฟล์ config.json บน GitHub ของเซิร์ฟเวอร์ (ดูวิธีทำใน docs/SETUP.md)',
-      url: ''
+      url: '',
+      imageUrl: '',
+      kind: 'news'
     }
   ]
 }

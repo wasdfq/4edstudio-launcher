@@ -89,6 +89,7 @@ export interface SyncPackOptions {
     file: string
     bytesDownloaded: number
     bytesTotal: number
+    speedBytesPerSec: number
   }) => void
 }
 
@@ -131,7 +132,13 @@ export async function syncPackFiles(opts: SyncPackOptions): Promise<SyncPackResu
 
   const totalBytes = validatedEntries.reduce((sum, e) => sum + Math.max(0, e.size), 0)
   let bytesCompleted = 0
+  let actualDownloadedBytes = 0
   let completedCount = 0
+  const downloadStartedAt = Date.now()
+  const getSpeed = () => {
+    const elapsedSec = Math.max(0.05, (Date.now() - downloadStartedAt) / 1000)
+    return actualDownloadedBytes > 0 ? actualDownloadedBytes / elapsedSec : 0
+  }
 
   const downloaded: string[] = []
   const skipped: string[] = []
@@ -148,7 +155,8 @@ export async function syncPackFiles(opts: SyncPackOptions): Promise<SyncPackResu
         total: validatedEntries.length,
         file: entry.safeRel,
         bytesDownloaded: bytesCompleted,
-        bytesTotal: totalBytes
+        bytesTotal: totalBytes,
+        speedBytesPerSec: 0
       })
       continue
     }
@@ -165,7 +173,8 @@ export async function syncPackFiles(opts: SyncPackOptions): Promise<SyncPackResu
           total: validatedEntries.length,
           file: entry.safeRel,
           bytesDownloaded: bytesCompleted,
-          bytesTotal: totalBytes
+          bytesTotal: totalBytes,
+          speedBytesPerSec: 0
         })
         continue
       }
@@ -186,7 +195,8 @@ export async function syncPackFiles(opts: SyncPackOptions): Promise<SyncPackResu
             total: validatedEntries.length,
             file: entry.safeRel,
             bytesDownloaded: bytesCompleted,
-            bytesTotal: totalBytes
+            bytesTotal: totalBytes,
+            speedBytesPerSec: 0
           })
           continue
         }
@@ -243,13 +253,16 @@ export async function syncPackFiles(opts: SyncPackOptions): Promise<SyncPackResu
 
       downloaded.push(entry.safeRel)
       completedCount += 1
-      bytesCompleted += Math.max(0, entry.size)
+      const entrySize = Math.max(0, entry.size)
+      bytesCompleted += entrySize
+      actualDownloadedBytes += entrySize
       onProgress?.({
         current: completedCount,
         total: validatedEntries.length,
         file: entry.safeRel,
         bytesDownloaded: bytesCompleted,
-        bytesTotal: totalBytes
+        bytesTotal: totalBytes,
+        speedBytesPerSec: getSpeed()
       })
     }
   }

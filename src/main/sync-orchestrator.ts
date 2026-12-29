@@ -186,8 +186,11 @@ export async function runSyncPipeline(opts: RunSyncOptions): Promise<SyncResult>
         emit({
           stage: 'mods',
           percent: Math.round(58 + ratio * 27),
-          message: `กำลังตรวจสอบไฟล์ (${p.current}/${p.total})`,
-          detail: p.file
+          message: `กำลังโหลดมอด ${p.current}/${p.total}`,
+          detail: p.file,
+          filesDone: p.current,
+          filesTotal: p.total,
+          speedBytesPerSec: p.speedBytesPerSec
         })
       }
     })
@@ -244,12 +247,13 @@ export async function runSyncPipeline(opts: RunSyncOptions): Promise<SyncResult>
       percent: 93,
       message: `กำลังอัปเดตโปรไฟล์ ${config.projectName} (${ramGb} GB RAM)...`
     })
+    const resolvedJavaArgs = settings.customJvmArgs.trim() || buildJavaArgs(ramGb)
     await deps.upsertMinecraftProfile(paths.profilesJsonPath, {
       name: config.projectName,
       versionId,
       gameDir: paths.gameDir,
       javaDir: javaRuntime.javawExec,
-      javaArgs: buildJavaArgs(ramGb),
+      javaArgs: resolvedJavaArgs,
       iconDataUri: PROFILE_ICON_DATA_URI
     })
 

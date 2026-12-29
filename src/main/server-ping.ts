@@ -83,7 +83,8 @@ export async function pingMinecraftServer(
     playersOnline: 0,
     playersMax: 0,
     motd: '',
-    versionName: ''
+    versionName: '',
+    playersSample: []
   }
 
   if (!rawHost.trim()) {
@@ -171,10 +172,27 @@ export async function pingMinecraftServer(
 
         const jsonText = buffer.subarray(offset, offset + strLenInfo.value).toString('utf8')
         const data = JSON.parse(jsonText) as {
-          players?: { online?: number; max?: number }
+          players?: {
+            online?: number
+            max?: number
+            sample?: Array<{ name?: unknown; id?: unknown }>
+          }
           description?: unknown
           version?: { name?: string }
         }
+
+        const playersSample = Array.isArray(data.players?.sample)
+          ? data.players.sample
+              .filter(
+                (p): p is { name: string; id?: unknown } =>
+                  Boolean(p) && typeof p.name === 'string' && p.name.trim().length > 0
+              )
+              .slice(0, 8)
+              .map((p) => ({
+                name: p.name.trim(),
+                id: typeof p.id === 'string' ? p.id.trim() : ''
+              }))
+          : []
 
         finish({
           online: true,
@@ -182,7 +200,8 @@ export async function pingMinecraftServer(
           playersOnline: typeof data.players?.online === 'number' ? data.players.online : 0,
           playersMax: typeof data.players?.max === 'number' ? data.players.max : 0,
           motd: extractMotd(data.description),
-          versionName: typeof data.version?.name === 'string' ? data.version.name : ''
+          versionName: typeof data.version?.name === 'string' ? data.version.name : '',
+          playersSample
         })
       } catch (err) {
         finish({ ...offlineBase, error: (err as Error).message })

@@ -1,12 +1,16 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
-import type { LauncherSettings } from '../shared/types'
+import type { LauncherSettings, UiLanguage } from '../shared/types'
 
 export const DEFAULT_LAUNCHER_SETTINGS: LauncherSettings = {
   ramGb: 'auto',
   customMinecraftDir: '',
   customLauncherPath: '',
   staffTestMode: false,
+  closeOnLaunch: false,
+  uiSoundsEnabled: true,
+  language: 'th',
+  customJvmArgs: '',
   lastPackVersion: '',
   lastInstalledVersionId: ''
 }
@@ -18,12 +22,17 @@ export async function loadSettings(filePath: string): Promise<LauncherSettings> 
       raw.ramGb === 'auto' || (typeof raw.ramGb === 'number' && Number.isFinite(raw.ramGb))
         ? raw.ramGb
         : 'auto'
+    const language: UiLanguage = raw.language === 'en' ? 'en' : 'th'
 
     return {
       ramGb,
       customMinecraftDir: typeof raw.customMinecraftDir === 'string' ? raw.customMinecraftDir : '',
       customLauncherPath: typeof raw.customLauncherPath === 'string' ? raw.customLauncherPath : '',
       staffTestMode: typeof raw.staffTestMode === 'boolean' ? raw.staffTestMode : false,
+      closeOnLaunch: typeof raw.closeOnLaunch === 'boolean' ? raw.closeOnLaunch : false,
+      uiSoundsEnabled: typeof raw.uiSoundsEnabled === 'boolean' ? raw.uiSoundsEnabled : true,
+      language,
+      customJvmArgs: typeof raw.customJvmArgs === 'string' ? raw.customJvmArgs : '',
       lastPackVersion: typeof raw.lastPackVersion === 'string' ? raw.lastPackVersion : '',
       lastInstalledVersionId:
         typeof raw.lastInstalledVersionId === 'string' ? raw.lastInstalledVersionId : ''

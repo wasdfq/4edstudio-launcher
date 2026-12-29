@@ -34,7 +34,7 @@ const sampleConfig: RemoteConfig = {
     javaVersion: 17
   },
   manifestUrl: 'https://raw.githubusercontent.com/4Ed/pack/main/manifest.json',
-  theme: { accentColor: '#E34DA8', heroImageUrl: '' },
+  theme: { accentColor: '#F28DCB', heroImageUrl: '', heroVideoUrl: '' },
   links: { discord: '', rules: '', website: '' },
   discordRpc: { enabled: false, clientId: '', details: '', state: '' },
   crashReport: { webhookUrl: '' },

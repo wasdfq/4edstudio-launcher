@@ -2,6 +2,10 @@ export type ModLoaderType = 'fabric' | 'forge' | 'neoforge' | 'vanilla'
 
 export type FileSyncPolicy = 'sync' | 'seed-once'
 
+export type UiLanguage = 'th' | 'en'
+
+export type NewsKind = 'news' | 'changelog'
+
 export interface RuntimeConfig {
   minecraftVersion: string
   modLoader: ModLoaderType
@@ -25,6 +29,7 @@ export interface MaintenanceConfig {
 export interface ThemeConfig {
   accentColor: string
   heroImageUrl: string
+  heroVideoUrl: string
 }
 
 export interface LinksConfig {
@@ -51,6 +56,8 @@ export interface NewsItem {
   tag: string
   summary: string
   url: string
+  imageUrl: string
+  kind: NewsKind
 }
 
 export interface RemoteConfig {
@@ -87,6 +94,10 @@ export interface LauncherSettings {
   customMinecraftDir: string
   customLauncherPath: string
   staffTestMode: boolean
+  closeOnLaunch: boolean
+  uiSoundsEnabled: boolean
+  language: UiLanguage
+  customJvmArgs: string
   lastPackVersion: string
   lastInstalledVersionId: string
 }
@@ -96,6 +107,11 @@ export interface DetectedPlayer {
   uuid: string
 }
 
+export interface PlayerSampleEntry {
+  name: string
+  id: string
+}
+
 export interface ServerStatus {
   online: boolean
   latencyMs: number | null
@@ -103,6 +119,7 @@ export interface ServerStatus {
   playersMax: number
   motd: string
   versionName: string
+  playersSample: PlayerSampleEntry[]
   error?: string
 }
 
@@ -123,6 +140,9 @@ export interface SyncProgressEvent {
   message: string
   percent: number
   detail?: string
+  speedBytesPerSec?: number
+  filesDone?: number
+  filesTotal?: number
 }
 
 export type SyncResult =
@@ -152,6 +172,26 @@ export type SyncResult =
       status: 'error'
       message: string
     }
+
+export interface InstalledModInfo {
+  fileName: string
+  sizeBytes: number
+  modifiedAt: string
+}
+
+export interface ScreenshotInfo {
+  fileName: string
+  sizeBytes: number
+  modifiedAt: string
+  dataUrl: string
+}
+
+export interface PathValidationStatus {
+  gameDirExists: boolean
+  minecraftDirValid: boolean
+  launcherValid: boolean
+  launcherDetail: string
+}
 
 export interface CrashReportBundle {
   createdAt: string
@@ -214,11 +254,21 @@ export interface LauncherApi {
   syncAndPlay: () => Promise<SyncResult>
   repairPack: (opts: { resetSeedConfigs: boolean }) => Promise<SyncResult>
   closeOfficialLauncher: () => Promise<boolean>
+  openOfficialLauncherOnly: () => Promise<{ launched: boolean; error?: string }>
   getSettings: () => Promise<LauncherSettings>
   saveSettings: (settings: LauncherSettings) => Promise<LauncherSettings>
   pickDirectory: (title: string) => Promise<string | null>
   pickFile: (title: string) => Promise<string | null>
   openGameFolder: () => Promise<boolean>
+  openModsFolder: () => Promise<boolean>
+  openScreenshotsFolder: () => Promise<boolean>
+  listMods: () => Promise<InstalledModInfo[]>
+  listScreenshots: () => Promise<ScreenshotInfo[]>
+  openScreenshot: (fileName: string) => Promise<boolean>
+  validatePaths: (opts: {
+    customMinecraftDir?: string
+    customLauncherPath?: string
+  }) => Promise<PathValidationStatus>
   openExternal: (url: string) => Promise<boolean>
   collectCrashReport: () => Promise<CrashReportBundle>
   sendCrashReport: (bundle: CrashReportBundle) => Promise<CrashReportSendResult>

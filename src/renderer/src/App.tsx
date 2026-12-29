@@ -1,8 +1,12 @@
+import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useState } from 'react'
 import type {
   BootstrapPayload,
   CrashReportBundle,
+  InstalledModInfo,
   LauncherSettings,
+  PathValidationStatus,
+  ScreenshotInfo,
   SyncProgressEvent,
   UpdateStatus,
   WindowControlAction
@@ -11,15 +15,21 @@ import { ActionBar } from './components/ActionBar'
 import { CrashReportModal } from './components/CrashReportModal'
 import { HeroStage } from './components/HeroStage'
 import { LauncherRunningModal } from './components/LauncherRunningModal'
+import { ModsView } from './components/ModsView'
 import { NewsFeed } from './components/NewsFeed'
+import { ScreenshotsView } from './components/ScreenshotsView'
 import { SettingsView } from './components/SettingsView'
 import { SidebarRail, type NavTab } from './components/SidebarRail'
+import { SplashScreen } from './components/SplashScreen'
 import { TitleBar } from './components/TitleBar'
+import { getUiCopy } from './lib/i18n'
+import {
+  playClickSound,
+  playLaunchSound,
+  playSuccessSound,
+  setUiSoundsEnabled
+} from './lib/ui-sound'
 
-/**
- * Browser preview fallback strictly when running Vite outside Electron
- * (window.launcherAPI is always injected inside the real Electron app).
- */
 function createPreviewBootstrap(): BootstrapPayload {
   return {
     appVersion: '1.0.0',
@@ -41,8 +51,8 @@ function createPreviewBootstrap(): BootstrapPayload {
         loaderVersion: '0.16.9',
         javaVersion: 17
       },
-      manifestUrl: 'https://raw.githubusercontent.com/4Edstudio/4edstudio-pack/main/manifest.json',
-      theme: { accentColor: '#E34DA8', heroImageUrl: '' },
+      manifestUrl: 'https://raw.githubusercontent.com/wasdfq/4edstudio-pack/main/manifest.json',
+      theme: { accentColor: '#F28DCB', heroImageUrl: '', heroVideoUrl: '' },
       links: {
         discord: 'https://discord.gg/4edstudio',
         rules: 'https://4edstudio.net/rules',
@@ -56,26 +66,40 @@ function createPreviewBootstrap(): BootstrapPayload {
           title: 'เปิดซีซั่น 1 อย่างเป็นทางการ',
           date: '2026-12-29',
           tag: 'Announcement',
-          summary:
-            'กด Sync & Play เพื่อให้ระบบลง Java, Fabric และมอดทั้งหมดให้อัตโนมัติ แล้วเข้าผ่าน Minecraft Launcher ของแท้ได้เลย',
-          url: 'https://4edstudio.net'
+          summary: 'เข้าเล่นเมือง RP พร้อมระบบไมค์เสียงใสและคอนฟิกเฉพาะของ 4Edstudio',
+          url: 'https://4edstudio.net',
+          imageUrl: '',
+          kind: 'news'
         },
         {
-          id: 'voice-setup',
-          title: 'อัปเดตคอนฟิกไมโครโฟน Simple Voice Chat',
+          id: 'event-weekend',
+          title: 'กิจกรรมค่ำคืนเปิดเมืองวันเสาร์นี้',
           date: '2026-12-28',
-          tag: 'Patch Notes',
-          summary:
-            'ค่าไมโครโฟนที่ผู้เล่นปรับไว้จะไม่ถูกลบเวลาอัปเดตแพตช์ใหม่ แต่กดรีเซ็ตกลับค่าเริ่มต้นได้ในหน้า Settings',
-          url: ''
+          tag: 'Event',
+          summary: 'รวมตัวที่จัตุรัสกลางเมืองรับของที่ระลึกประจำซีซั่น',
+          url: '',
+          imageUrl: '',
+          kind: 'news'
         },
         {
-          id: 'rp-guidelines',
-          title: 'ข้อตกลงการเล่น Roleplay ของเมือง',
-          date: '2026-12-25',
-          tag: 'Guide',
-          summary: 'อ่านกติกาก่อนเข้าเล่นครั้งแรกเพื่อบรรยากาศการสวมบทบาทที่สนุกสำหรับทุกคน',
-          url: 'https://4edstudio.net/rules'
+          id: 'patch-1-0-2',
+          title: 'Patch 1.0.2 — ปรับสมดุลเสียงไมค์',
+          date: '2026-12-29',
+          tag: 'Patch Notes',
+          summary: 'แยกคอนฟิก Simple Voice Chat เป็นแบบ seed-once เพื่อไม่เขียนทับค่าที่ผู้เล่นตั้งไว้',
+          url: '',
+          imageUrl: '',
+          kind: 'changelog'
+        },
+        {
+          id: 'patch-1-0-1',
+          title: 'Patch 1.0.1 — เพิ่มระบบซิงก์มอด',
+          date: '2026-12-27',
+          tag: 'Changelog',
+          summary: 'โหลดเฉพาะไฟล์ที่เปลี่ยนแปลงด้วย SHA-256 และปักหมุด IP อัตโนมัติ',
+          url: '',
+          imageUrl: '',
+          kind: 'changelog'
         }
       ]
     },
@@ -85,17 +109,29 @@ function createPreviewBootstrap(): BootstrapPayload {
       customMinecraftDir: '',
       customLauncherPath: '',
       staffTestMode: false,
+      closeOnLaunch: false,
+      uiSoundsEnabled: true,
+      language: 'th',
+      customJvmArgs: '',
       lastPackVersion: '1.0.0',
       lastInstalledVersionId: 'fabric-loader-0.16.9-1.20.1'
     },
-    player: { name: 'NatsuRP', uuid: 'preview-uuid' },
+    player: { name: 'NatsuRP', uuid: '8667ba71-b85a-4004-af54-457a9734eed7' },
     serverStatus: {
       online: true,
-      latencyMs: 32,
+      latencyMs: 28,
       playersOnline: 42,
-      playersMax: 120,
-      motd: 'Project 4Edstudio Roleplay — Season 1 Live Now',
-      versionName: 'Fabric 1.20.1'
+      playersMax: 100,
+      motd: 'Project 4Edstudio Roleplay — Season 1',
+      versionName: 'Fabric 1.20.1',
+      playersSample: [
+        { name: 'NatsuRP', id: '8667ba71-b85a-4004-af54-457a9734eed7' },
+        { name: 'Steve', id: '8667ba71-b85a-4004-af54-457a9734eed7' },
+        { name: 'Alex', id: 'ec561538-f3fd-461d-aff5-086b22154bce' },
+        { name: 'Mina', id: '61699b2e-d327-4a01-91e0-b846d3d64878' },
+        { name: 'Kaito', id: '069a79f4-44e9-4726-a5be-fca90e38aaf5' },
+        { name: 'Sora', id: '853c80ef-3c37-49fd-aa49-938b674adae6' }
+      ]
     },
     gameDir: 'C:\\Users\\Player\\AppData\\Roaming\\4edstudio-launcher\\game',
     minecraftDir: 'C:\\Users\\Player\\AppData\\Roaming\\.minecraft',
@@ -107,6 +143,7 @@ export function App() {
   const api = window.launcherAPI
   const [data, setData] = useState<BootstrapPayload | null>(null)
   const [bootError, setBootError] = useState('')
+  const [showSplash, setShowSplash] = useState(true)
   const [tab, setTab] = useState<NavTab>('home')
   const [refreshing, setRefreshing] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -115,7 +152,12 @@ export function App() {
   const [lastError, setLastError] = useState('')
   const [updateStatus, setUpdateStatus] = useState<UpdateStatus | null>(null)
 
-  // Modals
+  const [mods, setMods] = useState<InstalledModInfo[]>([])
+  const [modsLoading, setModsLoading] = useState(false)
+  const [screenshots, setScreenshots] = useState<ScreenshotInfo[]>([])
+  const [shotsLoading, setShotsLoading] = useState(false)
+  const [pathValidation, setPathValidation] = useState<PathValidationStatus | null>(null)
+
   const [launcherModalOpen, setLauncherModalOpen] = useState(false)
   const [launcherModalMsg, setLauncherModalMsg] = useState('')
   const [closingLauncher, setClosingLauncher] = useState(false)
@@ -127,18 +169,21 @@ export function App() {
   const [crashOk, setCrashOk] = useState<boolean | null>(null)
 
   useEffect(() => {
+    const splashTimer = window.setTimeout(() => setShowSplash(false), 820)
+    return () => window.clearTimeout(splashTimer)
+  }, [])
+
+  useEffect(() => {
     let active = true
     const init = async () => {
       try {
         const payload = api ? await api.getBootstrap() : createPreviewBootstrap()
         if (!active) return
         setData(payload)
+        setUiSoundsEnabled(payload.settings.uiSoundsEnabled)
         const accent = payload.config.theme.accentColor?.trim()
-        if (accent) {
-          document.documentElement.style.setProperty('--accent-primary', accent)
-          if (accent.toLowerCase() !== '#e34da8') {
-            document.documentElement.style.setProperty('--accent-soft', accent)
-          }
+        if (accent && accent.toLowerCase() !== '#e34da8') {
+          document.documentElement.style.setProperty('--accent', accent)
         }
       } catch (err) {
         if (!active) return
@@ -156,15 +201,64 @@ export function App() {
     }
   }, [api])
 
+  // Load tab-specific data lazily
+  useEffect(() => {
+    if (!data) return
+    if (tab === 'mods') {
+      setModsLoading(true)
+      if (!api) {
+        setMods([
+          { fileName: 'fabric-api-0.92.2+1.20.1.jar', sizeBytes: 2140000, modifiedAt: '' },
+          { fileName: 'sodium-fabric-0.5.11+mc1.20.1.jar', sizeBytes: 1290000, modifiedAt: '' },
+          { fileName: 'voicechat-fabric-1.20.1-2.5.24.jar', sizeBytes: 5400000, modifiedAt: '' },
+          { fileName: 'figura-0.1.5+1.20.1-fabric.jar', sizeBytes: 3120000, modifiedAt: '' }
+        ])
+        setModsLoading(false)
+        return
+      }
+      void api
+        .listMods()
+        .then(setMods)
+        .finally(() => setModsLoading(false))
+    } else if (tab === 'screenshots') {
+      setShotsLoading(true)
+      if (!api) {
+        setScreenshots([])
+        setShotsLoading(false)
+        return
+      }
+      void api
+        .listScreenshots()
+        .then(setScreenshots)
+        .finally(() => setShotsLoading(false))
+    } else if (tab === 'settings') {
+      if (!api) {
+        setPathValidation({
+          gameDirExists: true,
+          minecraftDirValid: true,
+          launcherValid: true,
+          launcherDetail: 'Microsoft Store Launcher (UWP)'
+        })
+        return
+      }
+      void api
+        .validatePaths({
+          customMinecraftDir: data.settings.customMinecraftDir,
+          customLauncherPath: data.settings.customLauncherPath
+        })
+        .then(setPathValidation)
+    }
+  }, [tab, api, data?.settings.customMinecraftDir, data?.settings.customLauncherPath])
+
   if (bootError) {
     return (
-      <div className="flex h-full w-full flex-col items-center justify-center gap-3 bg-[#08080A] px-6 text-center">
-        <p className="font-display text-base font-bold text-[#F4F4F6]">เปิดใช้งานไม่สำเร็จ</p>
-        <p className="max-w-md text-xs text-[#FF8CB5]">{bootError}</p>
+      <div className="flex h-full w-full flex-col items-center justify-center gap-3 bg-[#0B0A0F] px-6 text-center">
+        <p className="font-display text-lg font-bold text-[#F6F4FA]">เปิดใช้งานไม่สำเร็จ</p>
+        <p className="max-w-md text-xs text-[#FF9BC0]">{bootError}</p>
         <button
           type="button"
           onClick={() => window.location.reload()}
-          className="mt-2 h-9 rounded-lg bg-[#F29BD9] px-4 text-xs font-bold text-[#08080A]"
+          className="mt-2 h-9 rounded-xl bg-gradient-to-r from-[#F28DCB] to-[#A78BFA] px-4 text-xs font-bold text-[#0B0A0F]"
         >
           ลองใหม่
         </button>
@@ -172,13 +266,37 @@ export function App() {
     )
   }
 
+  // Skeleton shimmer loading state before bootstrap completes
   if (!data) {
     return (
-      <div className="flex h-full w-full items-center justify-center bg-[#08080A] text-sm text-[#8E8E9E]">
-        กำลังโหลด Project 4Edstudio...
+      <div className="flex h-full w-full flex-col bg-[#0B0A0F]">
+        <AnimatePresence>{showSplash && <SplashScreen projectName="Project 4Edstudio" />}</AnimatePresence>
+        <div className="h-9 border-b border-white/6 bg-[#0E0C14]" />
+        <div className="flex flex-1">
+          <div className="w-[76px] border-r border-white/6 bg-[#0E0C14]" />
+          <div className="flex flex-1 flex-col justify-between p-9">
+            <div className="skeleton-shimmer h-11 w-72 rounded-2xl" />
+            <div className="space-y-3">
+              <div className="skeleton-shimmer h-14 w-96 rounded-2xl" />
+              <div className="skeleton-shimmer h-8 w-64 rounded-xl" />
+            </div>
+            <div className="skeleton-shimmer h-24 w-full rounded-2xl" />
+          </div>
+          <div className="w-[34%] max-w-[380px] space-y-3 border-l border-white/6 bg-[#13111A] p-5">
+            <div className="skeleton-shimmer h-28 rounded-xl" />
+            <div className="skeleton-shimmer h-28 rounded-xl" />
+            <div className="skeleton-shimmer h-28 rounded-xl" />
+          </div>
+        </div>
       </div>
     )
   }
+
+  const copy = getUiCopy(data.settings.language)
+  const featuredNews = data.config.news.filter((n) => n.kind !== 'changelog')
+  const changelogItems = data.config.news.filter((n) => n.kind === 'changelog')
+  const rightPanelItems = changelogItems.length > 0 ? changelogItems : data.config.news
+  const carouselItems = featuredNews.length > 0 ? featuredNews : data.config.news.slice(0, 1)
 
   const allowedStaff = (() => {
     if (data.settings.staffTestMode) return true
@@ -189,7 +307,6 @@ export function App() {
       allowed.includes(data.player.uuid.toLowerCase())
     )
   })()
-
   const lockedByMaintenance = data.config.maintenance.enabled && !allowedStaff
 
   const handleWindowControl = (action: WindowControlAction) => {
@@ -216,14 +333,23 @@ export function App() {
   const handleSyncAndPlay = async () => {
     setLastError('')
     setLastLaunchHint('')
+    playLaunchSound()
+
     if (!api) {
       setBusy(true)
-      setProgress({ stage: 'mods', percent: 68, message: 'กำลังตรวจสอบไฟล์มอด (ตัวอย่างพรีวิว)...' })
+      setProgress({
+        stage: 'mods',
+        percent: 58,
+        message: 'กำลังโหลดมอด 34/120',
+        detail: 'mods/voicechat-fabric-1.20.1.jar',
+        speedBytesPerSec: 12.4 * 1024 * 1024
+      })
       window.setTimeout(() => {
         setBusy(false)
         setProgress(null)
-        setLastLaunchHint('เปิด Minecraft Launcher แล้ว — กด Play ที่โปรไฟล์ Project 4Edstudio ได้เลย!')
-      }, 900)
+        playSuccessSound()
+        setLastLaunchHint(`เปิด Minecraft Launcher แล้ว — กด Play ที่โปรไฟล์ ${data.config.projectName}`)
+      }, 1500)
       return
     }
 
@@ -231,8 +357,9 @@ export function App() {
     try {
       const res = await api.syncAndPlay()
       if (res.status === 'launched') {
+        playSuccessSound()
         setLastLaunchHint(
-          `เปิด Minecraft Launcher แล้ว — กด Play ที่โปรไฟล์ ${data.config.projectName} ได้เลย!`
+          `เปิด Minecraft Launcher แล้ว — กด Play ที่โปรไฟล์ ${data.config.projectName}`
         )
         setData((prev) =>
           prev
@@ -252,6 +379,8 @@ export function App() {
       } else if (res.status === 'maintenance' || res.status === 'error') {
         setLastError(res.message)
       }
+    } catch (err) {
+      setLastError((err as Error).message || 'เกิดข้อผิดพลาดระหว่างซิงก์')
     } finally {
       setBusy(false)
       setProgress(null)
@@ -283,17 +412,21 @@ export function App() {
     setLastError('')
     setLastLaunchHint('')
     if (!api) {
-      setLastLaunchHint('ซ่อมแซมไฟล์เสร็จเรียบร้อย (โหมดพรีวิว)')
+      playSuccessSound()
+      setLastLaunchHint('ซ่อมแซมไฟล์เสร็จเรียบร้อย')
       return
     }
     setBusy(true)
     try {
       const res = await api.repairPack({ resetSeedConfigs })
       if (res.status === 'repaired') {
-        setLastLaunchHint(
-          `ซ่อมแซมไฟล์เรียบร้อย (โหลดใหม่ ${res.downloadedCount} ไฟล์)`
-        )
-      } else if (res.status === 'launcher-running' || res.status === 'maintenance' || res.status === 'error') {
+        playSuccessSound()
+        setLastLaunchHint(`ซ่อมแซมไฟล์เรียบร้อย (${res.downloadedCount} ไฟล์)`)
+      } else if (
+        res.status === 'launcher-running' ||
+        res.status === 'maintenance' ||
+        res.status === 'error'
+      ) {
         setLastError(res.message)
       }
     } finally {
@@ -303,9 +436,11 @@ export function App() {
   }
 
   const handleSaveSettings = async (next: LauncherSettings) => {
+    setUiSoundsEnabled(next.uiSoundsEnabled)
     setData((prev) => (prev ? { ...prev, settings: next } : prev))
     if (api) {
       const saved = await api.saveSettings(next)
+      setUiSoundsEnabled(saved.uiSoundsEnabled)
       setData((prev) => (prev ? { ...prev, settings: saved } : prev))
     }
   }
@@ -325,7 +460,8 @@ export function App() {
         crashFileName: null,
         summaryText:
           'Project 4Edstudio Crash Report\nPlayer: NatsuRP\nPack Version: 1.0.0\nRuntime: MC 1.20.1 / fabric 0.16.9\nAllocated RAM: 6 GB',
-        fullAttachmentText: '=== LATEST.LOG ===\n[Preview log output]'
+        fullAttachmentText:
+          'Project 4Edstudio Crash Report\nPlayer: NatsuRP\nPack Version: 1.0.0\nRuntime: MC 1.20.1 / fabric 0.16.9\nAllocated RAM: 6 GB\n\n=== LATEST.LOG ===\n[Preview log output]'
       })
       return
     }
@@ -350,71 +486,158 @@ export function App() {
     }
   }
 
+  const handleSwitchAccount = async () => {
+    playClickSound()
+    if (!api) return
+    await api.openOfficialLauncherOnly()
+  }
+
   return (
-    <div className="flex h-full w-full flex-col overflow-hidden bg-[#08080A]">
+    <div className="relative flex h-full w-full flex-col overflow-hidden bg-[#0B0A0F]">
+      {/* Global corner ambient glows */}
+      <div
+        className="pointer-events-none absolute -left-24 -top-24 z-0 h-80 w-80 rounded-full blur-[120px]"
+        style={{ background: 'rgba(242,141,203,0.16)' }}
+      />
+      <div
+        className="pointer-events-none absolute -bottom-28 right-12 z-0 h-80 w-80 rounded-full blur-[130px]"
+        style={{ background: 'rgba(167,139,250,0.14)' }}
+      />
+
+      <AnimatePresence>{showSplash && <SplashScreen projectName={data.config.projectName} />}</AnimatePresence>
+
       <TitleBar
         projectName={data.config.projectName}
         appVersion={data.appVersion}
         onControl={handleWindowControl}
       />
 
-      <div className="flex min-h-0 flex-1">
+      <div className="relative z-10 flex min-h-0 flex-1">
         <SidebarRail
           activeTab={tab}
           links={data.config.links}
+          player={data.player}
+          copy={copy}
           onNavigate={setTab}
           onOpenExternal={handleOpenExternal}
+          onSwitchAccount={() => void handleSwitchAccount()}
         />
 
         <main className="flex min-w-0 flex-1 flex-col">
-          {tab === 'home' ? (
-            <>
-              <div className="flex min-h-0 flex-1">
-                <HeroStage
-                  config={data.config}
-                  configFromCache={data.configFromCache}
-                  configWarning={data.configWarning}
-                  serverStatus={data.serverStatus}
-                  player={data.player}
-                  refreshing={refreshing}
-                  onRefresh={() => void handleRefresh()}
-                />
-                <NewsFeed news={data.config.news} onOpenExternal={handleOpenExternal} />
-              </div>
+          <AnimatePresence mode="wait">
+            {tab === 'home' && (
+              <motion.div
+                key="home"
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -6 }}
+                transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+                className="flex min-h-0 flex-1 flex-col"
+              >
+                <div className="flex min-h-0 flex-1">
+                  <HeroStage
+                    config={data.config}
+                    configFromCache={data.configFromCache}
+                    configWarning={data.configWarning}
+                    serverStatus={data.serverStatus}
+                    featuredNews={carouselItems}
+                    refreshing={refreshing}
+                    copy={copy}
+                    onRefresh={() => void handleRefresh()}
+                    onOpenExternal={handleOpenExternal}
+                  />
+                  <NewsFeed
+                    items={rightPanelItems}
+                    copy={copy}
+                    onOpenExternal={handleOpenExternal}
+                  />
+                </div>
 
-              <ActionBar
-                busy={busy}
-                lockedByMaintenance={lockedByMaintenance}
-                progress={progress}
-                lastLaunchHint={lastLaunchHint}
-                lastError={lastError}
-                packVersion={data.settings.lastPackVersion}
-                onSyncAndPlay={() => void handleSyncAndPlay()}
-                onOpenRepair={() => setTab('settings')}
-                onOpenCrashReport={() => void handleOpenCrashReport()}
-              />
-            </>
-          ) : (
-            <SettingsView
-              appVersion={data.appVersion}
-              platform={data.platform}
-              totalSystemBytes={data.totalSystemBytes}
-              recommendedRamGb={data.recommendedRamGb}
-              settings={data.settings}
-              gameDir={data.gameDir}
-              minecraftDir={data.minecraftDir}
-              updateStatus={updateStatus}
-              busy={busy}
-              onSaveSettings={handleSaveSettings}
-              onPickDirectory={async (title) => (api ? api.pickDirectory(title) : null)}
-              onPickFile={async (title) => (api ? api.pickFile(title) : null)}
-              onOpenGameFolder={() => void api?.openGameFolder()}
-              onRepair={(resetSeed) => void handleRepair(resetSeed)}
-              onCheckUpdate={() => void api?.checkForUpdate()}
-              onInstallUpdate={() => void api?.installUpdate()}
-              onOpenExternal={handleOpenExternal}
-            />
-          )}
+                <ActionBar
+                  busy={busy}
+                  lockedByMaintenance={lockedByMaintenance}
+                  progress={progress}
+                  lastLaunchHint={lastLaunchHint}
+                  lastError={lastError}
+                  packVersion={data.settings.lastPackVersion}
+                  copy={copy}
+                  onSyncAndPlay={() => void handleSyncAndPlay()}
+                  onOpenRepair={() => setTab('settings')}
+                  onOpenCrashReport={() => void handleOpenCrashReport()}
+                />
+              </motion.div>
+            )}
+
+            {tab === 'mods' && (
+              <motion.div
+                key="mods"
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -6 }}
+                transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+                className="flex min-h-0 flex-1 flex-col"
+              >
+                <ModsView
+                  mods={mods}
+                  loading={modsLoading}
+                  copy={copy}
+                  onOpenModsFolder={() => void api?.openModsFolder()}
+                />
+              </motion.div>
+            )}
+
+            {tab === 'screenshots' && (
+              <motion.div
+                key="screenshots"
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -6 }}
+                transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+                className="flex min-h-0 flex-1 flex-col"
+              >
+                <ScreenshotsView
+                  screenshots={screenshots}
+                  loading={shotsLoading}
+                  copy={copy}
+                  onOpenFolder={() => void api?.openScreenshotsFolder()}
+                  onOpenFile={(fileName) => void api?.openScreenshot(fileName)}
+                />
+              </motion.div>
+            )}
+
+            {tab === 'settings' && (
+              <motion.div
+                key="settings"
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -6 }}
+                transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+                className="flex min-h-0 flex-1 flex-col"
+              >
+                <SettingsView
+                  appVersion={data.appVersion}
+                  platform={data.platform}
+                  totalSystemBytes={data.totalSystemBytes}
+                  recommendedRamGb={data.recommendedRamGb}
+                  settings={data.settings}
+                  gameDir={data.gameDir}
+                  minecraftDir={data.minecraftDir}
+                  pathValidation={pathValidation}
+                  updateStatus={updateStatus}
+                  busy={busy}
+                  copy={copy}
+                  onSaveSettings={handleSaveSettings}
+                  onPickDirectory={async (title) => (api ? api.pickDirectory(title) : null)}
+                  onPickFile={async (title) => (api ? api.pickFile(title) : null)}
+                  onOpenGameFolder={() => void api?.openGameFolder()}
+                  onRepair={(resetSeed) => void handleRepair(resetSeed)}
+                  onCheckUpdate={() => void api?.checkForUpdate()}
+                  onInstallUpdate={() => void api?.installUpdate()}
+                  onOpenExternal={handleOpenExternal}
+                />
+              </motion.div>
+            )}
+          </AnimatePresence>
         </main>
       </div>
 

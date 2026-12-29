@@ -4,6 +4,7 @@ import type {
   ManifestFileEntry,
   ModLoaderType,
   NewsItem,
+  NewsKind,
   PackManifest,
   RemoteConfig
 } from './types'
@@ -146,22 +147,30 @@ export function validateRemoteConfig(raw: unknown): RemoteConfig {
   const rpcRaw = isRecord(raw.discordRpc) ? raw.discordRpc : {}
   const crashRaw = isRecord(raw.crashReport) ? raw.crashReport : {}
 
-  const accentCandidate = asString(themeRaw.accentColor, '#E34DA8')
-  const accentColor = HEX_COLOR_REGEX.test(accentCandidate) ? accentCandidate : '#E34DA8'
+  const accentCandidate = asString(themeRaw.accentColor, '#F28DCB')
+  const accentColor = HEX_COLOR_REGEX.test(accentCandidate) ? accentCandidate : '#F28DCB'
   const heroImageUrl = asString(themeRaw.heroImageUrl)
+  const heroVideoUrl = asString(themeRaw.heroVideoUrl)
   const webhookUrl = asString(crashRaw.webhookUrl)
 
   const news: NewsItem[] = Array.isArray(raw.news)
     ? raw.news
         .filter(isRecord)
-        .map((item, idx) => ({
-          id: asString(item.id, `news-${idx}`),
-          title: asString(item.title),
-          date: asString(item.date),
-          tag: asString(item.tag, 'Update'),
-          summary: asString(item.summary),
-          url: isSafeHttpUrl(asString(item.url)) ? asString(item.url) : ''
-        }))
+        .map((item, idx) => {
+          const rawKind = asString(item.kind, 'news').toLowerCase()
+          const kind: NewsKind = rawKind === 'changelog' ? 'changelog' : 'news'
+          const img = asString(item.imageUrl)
+          return {
+            id: asString(item.id, `news-${idx}`),
+            title: asString(item.title),
+            date: asString(item.date),
+            tag: asString(item.tag, kind === 'changelog' ? 'Patch' : 'Update'),
+            summary: asString(item.summary),
+            url: isSafeHttpUrl(asString(item.url)) ? asString(item.url) : '',
+            imageUrl: isSafeHttpUrl(img) ? img : '',
+            kind
+          }
+        })
         .filter((item) => item.title.length > 0)
     : []
 
@@ -187,7 +196,8 @@ export function validateRemoteConfig(raw: unknown): RemoteConfig {
     manifestUrl,
     theme: {
       accentColor,
-      heroImageUrl: isSafeHttpUrl(heroImageUrl) ? heroImageUrl : ''
+      heroImageUrl: isSafeHttpUrl(heroImageUrl) ? heroImageUrl : '',
+      heroVideoUrl: isSafeHttpUrl(heroVideoUrl) ? heroVideoUrl : ''
     },
     links: {
       discord: isSafeHttpUrl(asString(linksRaw.discord)) ? asString(linksRaw.discord) : '',

@@ -1,6 +1,18 @@
-import { Check, Copy, RefreshCw, ShieldAlert, User, WifiOff } from 'lucide-react'
-import { useState } from 'react'
-import type { DetectedPlayer, RemoteConfig, ServerStatus } from '@shared/types'
+import { AnimatePresence, motion } from 'motion/react'
+import {
+  ArrowUpRight,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Copy,
+  RefreshCw,
+  ShieldAlert,
+  WifiOff
+} from 'lucide-react'
+import { useEffect, useState } from 'react'
+import type { NewsItem, RemoteConfig, ServerStatus } from '@shared/types'
+import type { UiCopy } from '../lib/i18n'
+import { playClickSound, playHoverSound } from '../lib/ui-sound'
 import logoUrl from '../assets/logo.png'
 
 interface HeroStageProps {
@@ -8,9 +20,11 @@ interface HeroStageProps {
   configFromCache: boolean
   configWarning?: string
   serverStatus: ServerStatus
-  player: DetectedPlayer | null
+  featuredNews: NewsItem[]
   refreshing: boolean
+  copy: UiCopy
   onRefresh: () => void
+  onOpenExternal: (url: string) => void
 }
 
 function formatLoaderLabel(loader: string, loaderVersion: string): string {
@@ -18,193 +32,274 @@ function formatLoaderLabel(loader: string, loaderVersion: string): string {
   return loaderVersion ? `${cap} ${loaderVersion}` : cap
 }
 
+function PlayerHeadChip({ name, id }: { name: string; id: string }) {
+  const [failed, setFailed] = useState(false)
+  const avatarKey = id || name
+  const initials = name.slice(0, 1).toUpperCase() || '?'
+
+  return (
+    <div
+      title={name}
+      className="flex h-7 w-7 items-center justify-center overflow-hidden rounded-lg border-2 border-[#13111A] bg-[#241E33] text-[10px] font-bold text-[#F28DCB] shadow-md"
+    >
+      {!failed ? (
+        <img
+          src={`https://mc-heads.net/avatar/${encodeURIComponent(avatarKey)}/48`}
+          alt={name}
+          onError={() => setFailed(true)}
+          className="h-full w-full object-cover"
+        />
+      ) : (
+        <span>{initials}</span>
+      )}
+    </div>
+  )
+}
+
 export function HeroStage({
   config,
   configFromCache,
   configWarning,
   serverStatus,
-  player,
+  featuredNews,
   refreshing,
-  onRefresh
+  copy,
+  onRefresh,
+  onOpenExternal
 }: HeroStageProps) {
   const [copied, setCopied] = useState(false)
   const [heroFailed, setHeroFailed] = useState(false)
+  const [videoFailed, setVideoFailed] = useState(false)
+  const [slideIdx, setSlideIdx] = useState(0)
 
   const displayAddress =
     config.server.port === 25565 ? config.server.host : `${config.server.host}:${config.server.port}`
 
+  useEffect(() => {
+    if (featuredNews.length <= 1) return
+    const timer = window.setInterval(() => {
+      setSlideIdx((prev) => (prev + 1) % featuredNews.length)
+    }, 6500)
+    return () => window.clearInterval(timer)
+  }, [featuredNews.length])
+
+  const safeIdx = featuredNews.length > 0 ? slideIdx % featuredNews.length : 0
+  const currentSlide = featuredNews[safeIdx]
+
+  const sampleHeads = serverStatus.playersSample.slice(0, 6)
+  const overflowCount = Math.max(0, serverStatus.playersOnline - sampleHeads.length)
+
   const handleCopyIp = async () => {
     try {
+      playClickSound()
       await navigator.clipboard.writeText(displayAddress)
       setCopied(true)
       window.setTimeout(() => setCopied(false), 1800)
     } catch {
-      // Clipboard fallback ignored
+      // Ignore clipboard failure
     }
   }
 
   return (
-    <section className="relative flex min-h-0 flex-1 flex-col justify-between overflow-hidden bg-[#08080A] px-9 py-8">
-      {/* Intentional architectural geometric backdrop (zero AI artwork) */}
-      {config.theme.heroImageUrl && !heroFailed ? (
-        <div className="pointer-events-none absolute inset-0">
+    <section className="relative flex min-h-0 flex-1 flex-col justify-between overflow-hidden bg-[#0B0A0F] px-8 py-7">
+      {/* Living Hero Backdrop (video loop / Ken Burns real screenshot / breathing ambient studio) */}
+      <div className="pointer-events-none absolute inset-0 overflow-hidden">
+        {config.theme.heroVideoUrl && !videoFailed ? (
+          <video
+            src={config.theme.heroVideoUrl}
+            autoPlay
+            loop
+            muted
+            playsInline
+            onError={() => setVideoFailed(true)}
+            className="h-full w-full scale-[1.02] object-cover opacity-55"
+          />
+        ) : config.theme.heroImageUrl && !heroFailed ? (
           <img
             src={config.theme.heroImageUrl}
             alt=""
             onError={() => setHeroFailed(true)}
-            className="h-full w-full object-cover opacity-35"
+            className="ken-burns h-full w-full object-cover opacity-55"
           />
-          <div className="absolute inset-0 bg-gradient-to-t from-[#08080A] via-[#08080A]/75 to-[#08080A]/50" />
-        </div>
-      ) : (
-        <div className="pointer-events-none absolute inset-0 overflow-hidden">
-          <svg
-            aria-hidden="true"
-            className="h-full w-full opacity-[0.18]"
-            viewBox="0 0 1000 600"
-            preserveAspectRatio="xMidYMid slice"
-            xmlns="http://www.w3.org/2000/svg"
-          >
-            <defs>
-              <pattern
-                id="studio-grid"
-                width="48"
-                height="48"
-                patternUnits="userSpaceOnUse"
-              >
-                <path
-                  d="M 48 0 L 0 0 0 48"
-                  fill="none"
-                  stroke="#3A3A4A"
-                  strokeWidth="0.8"
-                />
-              </pattern>
-            </defs>
-            <rect width="1000" height="600" fill="url(#studio-grid)" />
-            <line
-              x1="580"
-              y1="0"
-              x2="1000"
-              y2="372"
-              stroke="#E34DA8"
-              strokeWidth="1.4"
-              strokeOpacity="0.65"
+        ) : (
+          <>
+            {/* Breathing cinematic pink-violet ambient lighting (zero AI images) */}
+            <div
+              className="ambient-breath absolute -right-24 -top-24 h-[460px] w-[460px] rounded-full blur-[110px]"
+              style={{
+                background:
+                  'radial-gradient(circle, rgba(242,141,203,0.34) 0%, rgba(167,139,250,0.22) 55%, transparent 75%)'
+              }}
             />
-            <line
-              x1="720"
-              y1="0"
-              x2="1000"
-              y2="252"
-              stroke="#F29BD9"
-              strokeWidth="1"
-              strokeOpacity="0.5"
+            <div
+              className="ambient-breath absolute -bottom-32 left-10 h-[360px] w-[360px] rounded-full blur-[120px]"
+              style={{
+                background: 'radial-gradient(circle, rgba(167,139,250,0.24) 0%, transparent 70%)',
+                animationDelay: '-6s'
+              }}
             />
-            <polygon
-              points="760,108 920,168 820,348 660,288"
-              fill="none"
-              stroke="#F29BD9"
-              strokeWidth="0.9"
-              strokeOpacity="0.38"
+            <svg
+              aria-hidden="true"
+              className="h-full w-full opacity-[0.14]"
+              viewBox="0 0 1000 600"
+              preserveAspectRatio="xMidYMid slice"
+              xmlns="http://www.w3.org/2000/svg"
+            >
+              <defs>
+                <pattern id="studio-grid" width="48" height="48" patternUnits="userSpaceOnUse">
+                  <path d="M 48 0 L 0 0 0 48" fill="none" stroke="#FFFFFF" strokeWidth="0.45" strokeOpacity="0.45" />
+                </pattern>
+              </defs>
+              <rect width="1000" height="600" fill="url(#studio-grid)" />
+              <line x1="560" y1="0" x2="1000" y2="390" stroke="#F28DCB" strokeWidth="1.5" strokeOpacity="0.65" />
+              <line x1="700" y1="0" x2="1000" y2="270" stroke="#A78BFA" strokeWidth="1.1" strokeOpacity="0.55" />
+              <polygon
+                points="740,95 925,165 825,355 645,280"
+                fill="none"
+                stroke="#F28DCB"
+                strokeWidth="0.9"
+                strokeOpacity="0.35"
+              />
+            </svg>
+            <img
+              src={logoUrl}
+              alt=""
+              className="ken-burns absolute -right-12 top-6 h-[320px] w-[320px] rotate-[-6deg] rounded-[42px] object-cover opacity-[0.075] grayscale"
             />
-          </svg>
-          {/* Large subtle monochrome brand silhouette on far right */}
-          <img
-            src={logoUrl}
-            alt=""
-            className="absolute -right-10 top-12 h-72 w-72 rotate-[-6deg] rounded-[36px] object-cover opacity-[0.07] grayscale"
-          />
-          <div className="absolute inset-0 bg-gradient-to-r from-[#08080A] via-[#08080A]/40 to-transparent" />
-        </div>
-      )}
+          </>
+        )}
 
-      {/* Top status strip */}
+        {/* Readability dark scrims from left & bottom */}
+        <div className="absolute inset-0 bg-gradient-to-r from-[#0B0A0F]/92 via-[#0B0A0F]/55 to-transparent" />
+        <div className="absolute inset-0 bg-gradient-to-t from-[#0B0A0F] via-transparent to-[#0B0A0F]/35" />
+        {/* 3.5% cinematic film grain */}
+        <div className="film-grain absolute inset-0" />
+      </div>
+
+      {/* Top Glassmorphic Live Server Status Card */}
       <div className="relative z-10 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <div className="inline-flex items-center gap-2 rounded-full border border-[#272733] bg-[#101015]/90 px-3.5 py-1.5 text-xs font-medium">
+        <div className="studio-glass inline-flex flex-wrap items-center gap-3.5 rounded-2xl px-4 py-2.5 shadow-xl">
+          <div className="flex items-center gap-2.5">
             <span
-              className={`h-2 w-2 rounded-full ${
-                serverStatus.online ? 'bg-emerald-400' : 'bg-[#6F6F80]'
+              className={`relative h-2.5 w-2.5 rounded-full ${
+                serverStatus.online ? 'pulse-ring bg-emerald-400' : 'bg-[#6F6A80]'
               }`}
             />
-            {serverStatus.online ? (
-              <span className="text-[#F4F4F6]">
-                ออนไลน์ · {serverStatus.playersOnline}/{serverStatus.playersMax} คน
-                {serverStatus.latencyMs !== null && (
-                  <span className="ml-1.5 text-[#8E8E9E]">{serverStatus.latencyMs}ms</span>
-                )}
-              </span>
-            ) : (
-              <span className="text-[#8E8E9E]">เซิร์ฟเวอร์ออฟไลน์</span>
-            )}
+            <span className="text-xs font-semibold text-[#F6F4FA]">
+              {serverStatus.online ? copy.online : copy.offline}
+            </span>
           </div>
+
+          <span className="h-3.5 w-px bg-white/10" />
+
+          {serverStatus.online ? (
+            <>
+              <span className="font-numeric text-xs font-semibold text-[#F6F4FA]">
+                {serverStatus.playersOnline}
+                <span className="text-[#9892A6]">/{serverStatus.playersMax}</span>
+                <span className="ml-1 font-sans font-normal text-[#9892A6]">
+                  {copy.playersUnit}
+                </span>
+              </span>
+
+              {serverStatus.latencyMs !== null && (
+                <>
+                  <span className="h-3.5 w-px bg-white/10" />
+                  <span className="font-numeric text-xs text-emerald-300">
+                    {serverStatus.latencyMs}ms
+                  </span>
+                </>
+              )}
+
+              {sampleHeads.length > 0 && (
+                <>
+                  <span className="h-3.5 w-px bg-white/10" />
+                  <div className="flex items-center -space-x-2">
+                    {sampleHeads.map((p) => (
+                      <PlayerHeadChip key={p.id || p.name} name={p.name} id={p.id} />
+                    ))}
+                    {overflowCount > 0 && (
+                      <div className="font-numeric flex h-7 min-w-7 items-center justify-center rounded-lg border-2 border-[#13111A] bg-[#261E36] px-1.5 text-[10px] font-bold text-[#F28DCB]">
+                        +{overflowCount}
+                      </div>
+                    )}
+                  </div>
+                </>
+              )}
+            </>
+          ) : (
+            <span className="text-xs text-[#9892A6]">{displayAddress}</span>
+          )}
 
           <button
             type="button"
-            onClick={onRefresh}
+            onMouseEnter={playHoverSound}
+            onClick={() => {
+              playClickSound()
+              onRefresh()
+            }}
             disabled={refreshing}
-            title="รีเฟรชสถานะเซิร์ฟเวอร์"
-            className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-[#272733] bg-[#101015]/90 text-[#8E8E9E] transition-colors hover:border-[#3A3A4A] hover:text-[#F4F4F6] disabled:opacity-50"
+            title="Refresh"
+            className="ml-0.5 flex h-7 w-7 items-center justify-center rounded-lg bg-white/5 text-[#9892A6] transition-colors hover:bg-white/10 hover:text-[#F6F4FA] disabled:opacity-45"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`} />
           </button>
         </div>
-
-        {player && (
-          <div className="inline-flex items-center gap-2 rounded-full border border-[#272733] bg-[#101015]/90 px-3.5 py-1.5 text-xs text-[#C7C7D4]">
-            <User className="h-3.5 w-3.5 text-[#F29BD9]" />
-            <span>{player.name}</span>
-          </div>
-        )}
       </div>
 
-      {/* Main studio centerpiece */}
-      <div className="relative z-10 flex flex-col gap-5 py-6">
+      {/* Main Hero Identity */}
+      <div className="relative z-10 flex flex-col gap-4 py-4">
         <div className="flex items-center gap-5">
-          <div className="h-[74px] w-[74px] shrink-0 overflow-hidden rounded-2xl border border-[#3A3A4A]/70 bg-[#F29BD9]">
+          <div
+            className="h-[78px] w-[78px] shrink-0 overflow-hidden rounded-[20px] border border-white/15 bg-[#F28DCB]"
+            style={{ boxShadow: '0 0 32px -6px rgba(242,141,203,0.45)' }}
+          >
             <img src={logoUrl} alt="4Edstudio" className="h-full w-full object-cover" />
           </div>
+
           <div className="min-w-0">
-            <h1 className="font-display text-[36px] font-bold leading-[1.08] tracking-[-0.02em] text-[#F4F4F6]">
+            <h1 className="font-display text-[52px] font-bold leading-[1.02] tracking-[-0.02em] text-[#F6F4FA] drop-shadow-[0_4px_24px_rgba(0,0,0,0.45)]">
               {config.projectName}
             </h1>
-            <p className="mt-1.5 text-sm text-[#A5A5B5]">{config.server.name}</p>
+            <p className="mt-1 text-sm font-medium text-[#C8C0D6]">{config.server.name}</p>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5 text-xs">
+        <div className="flex flex-wrap items-center gap-2 text-xs">
           <button
             type="button"
-            onClick={handleCopyIp}
-            className="inline-flex items-center gap-2 rounded-lg border border-[#272733] bg-[#101015]/95 px-3 py-2 text-[#F4F4F6] transition-colors hover:border-[#E34DA8]"
+            onMouseEnter={playHoverSound}
+            onClick={() => void handleCopyIp()}
+            className="studio-glass inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-[#F6F4FA] transition-all hover:shadow-[0_0_20px_-8px_rgba(242,141,203,0.5)]"
           >
-            <span className="font-display tracking-wide">{displayAddress}</span>
+            <span className="font-numeric font-medium tracking-wide">{displayAddress}</span>
             {copied ? (
-              <span className="inline-flex items-center gap-1 text-[#F29BD9]">
+              <span className="inline-flex items-center gap-1 text-[#F28DCB]">
                 <Check className="h-3.5 w-3.5" />
-                คัดลอกแล้ว
+                {copy.copied}
               </span>
             ) : (
-              <Copy className="h-3.5 w-3.5 text-[#8E8E9E]" />
+              <Copy className="h-3.5 w-3.5 text-[#9892A6]" />
             )}
           </button>
 
-          <span className="rounded-lg border border-[#272733] bg-[#101015]/80 px-3 py-2 text-[#B8B8C7]">
-            Minecraft {config.runtime.minecraftVersion}
+          <span className="studio-glass font-numeric rounded-xl px-3 py-2 text-[#C8C0D6]">
+            MC {config.runtime.minecraftVersion}
           </span>
-          <span className="rounded-lg border border-[#272733] bg-[#101015]/80 px-3 py-2 text-[#B8B8C7]">
+          <span className="studio-glass font-numeric rounded-xl px-3 py-2 text-[#C8C0D6]">
             {formatLoaderLabel(config.runtime.modLoader, config.runtime.loaderVersion)}
           </span>
-          <span className="rounded-lg border border-[#272733] bg-[#101015]/80 px-3 py-2 text-[#B8B8C7]">
+          <span className="studio-glass font-numeric rounded-xl px-3 py-2 text-[#C8C0D6]">
             Java {config.runtime.javaVersion}
           </span>
         </div>
 
         {config.maintenance.enabled && (
-          <div className="flex max-w-xl items-start gap-3 rounded-xl border border-[#E34DA8]/50 bg-[#E34DA8]/10 px-4 py-3 text-sm">
-            <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-[#F29BD9]" />
+          <div className="flex max-w-xl items-start gap-3 rounded-xl border border-[#F28DCB]/40 bg-[#F28DCB]/12 px-4 py-2.5 text-sm backdrop-blur-md">
+            <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-[#F28DCB]" />
             <div>
-              <p className="font-medium text-[#F4F4F6]">เซิร์ฟเวอร์กำลังปิดปรับปรุง</p>
-              <p className="mt-0.5 text-xs text-[#D5B7CB]">
+              <p className="font-semibold text-[#F6F4FA]">{copy.maintenanceLocked}</p>
+              <p className="text-xs text-[#DFC4D7]">
                 {config.maintenance.message || 'ทีมงานกำลังอัปเดตระบบ กรุณารอสักครู่'}
               </p>
             </div>
@@ -212,14 +307,136 @@ export function HeroStage({
         )}
 
         {configFromCache && configWarning && (
-          <div className="flex max-w-xl items-center gap-2.5 rounded-lg border border-[#272733] bg-[#101015]/90 px-3.5 py-2 text-xs text-[#A5A5B5]">
-            <WifiOff className="h-3.5 w-3.5 shrink-0 text-[#8E8E9E]" />
-            <span>{configWarning}</span>
+          <div className="flex max-w-xl items-center gap-2 rounded-lg border border-white/10 bg-[#13111A]/85 px-3 py-1.5 text-xs text-[#A8A1B8] backdrop-blur-md">
+            <WifiOff className="h-3.5 w-3.5 shrink-0" />
+            <span className="truncate">{configWarning}</span>
           </div>
         )}
       </div>
 
-      <div aria-hidden="true" />
+      {/* Featured News Carousel below Hero */}
+      {currentSlide ? (
+        <div className="relative z-10">
+          <div className="studio-glass studio-card-hover overflow-hidden rounded-2xl">
+            <AnimatePresence mode="wait">
+              <motion.div
+                key={currentSlide.id}
+                initial={{ opacity: 0, x: 10 }}
+                animate={{ opacity: 1, x: 0 }}
+                exit={{ opacity: 0, x: -10 }}
+                transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+                className="flex min-h-[96px] items-stretch"
+              >
+                {currentSlide.imageUrl ? (
+                  <div className="relative w-40 shrink-0 overflow-hidden bg-[#1B1826]">
+                    <img
+                      src={currentSlide.imageUrl}
+                      alt=""
+                      className="h-full w-full object-cover"
+                    />
+                    <div className="absolute inset-0 bg-gradient-to-r from-transparent to-[#13111A]/90" />
+                  </div>
+                ) : (
+                  <div
+                    className="w-1.5 shrink-0"
+                    style={{
+                      background: 'linear-gradient(180deg, var(--accent), var(--accent-2))'
+                    }}
+                  />
+                )}
+
+                <div className="flex min-w-0 flex-1 items-center justify-between gap-4 px-5 py-3.5">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2 text-[11px]">
+                      <span
+                        className="rounded-md px-2 py-0.5 font-semibold"
+                        style={{
+                          backgroundColor: 'rgba(242, 141, 203, 0.16)',
+                          color: 'var(--accent)'
+                        }}
+                      >
+                        {currentSlide.tag || copy.featuredNews}
+                      </span>
+                      <span className="font-numeric text-[#898299]">{currentSlide.date}</span>
+                    </div>
+                    <h3 className="font-display mt-1 truncate text-[16px] font-semibold text-[#F6F4FA]">
+                      {currentSlide.title}
+                    </h3>
+                    {currentSlide.summary && (
+                      <p className="mt-0.5 line-clamp-1 text-xs text-[#A8A1B8]">
+                        {currentSlide.summary}
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="flex shrink-0 items-center gap-2">
+                    {currentSlide.url && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          playClickSound()
+                          onOpenExternal(currentSlide.url)
+                        }}
+                        className="inline-flex h-8 items-center gap-1 rounded-lg bg-white/8 px-3 text-xs font-medium text-[#F28DCB] transition-colors hover:bg-white/14"
+                      >
+                        {copy.readMore}
+                        <ArrowUpRight className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+
+                    {featuredNews.length > 1 && (
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          aria-label="Previous"
+                          onClick={() => {
+                            playClickSound()
+                            setSlideIdx(
+                              (prev) => (prev - 1 + featuredNews.length) % featuredNews.length
+                            )
+                          }}
+                          className="flex h-7 w-7 items-center justify-center rounded-lg bg-white/5 text-[#9892A6] hover:bg-white/12 hover:text-[#F6F4FA]"
+                        >
+                          <ChevronLeft className="h-4 w-4" />
+                        </button>
+                        <button
+                          type="button"
+                          aria-label="Next"
+                          onClick={() => {
+                            playClickSound()
+                            setSlideIdx((prev) => (prev + 1) % featuredNews.length)
+                          }}
+                          className="flex h-7 w-7 items-center justify-center rounded-lg bg-white/5 text-[#9892A6] hover:bg-white/12 hover:text-[#F6F4FA]"
+                        >
+                          <ChevronRight className="h-4 w-4" />
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </motion.div>
+            </AnimatePresence>
+          </div>
+
+          {featuredNews.length > 1 && (
+            <div className="mt-2.5 flex items-center justify-center gap-1.5">
+              {featuredNews.map((item, idx) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  aria-label={`Slide ${idx + 1}`}
+                  onClick={() => setSlideIdx(idx)}
+                  className={`h-1.5 rounded-full transition-all duration-200 ${
+                    idx === safeIdx ? 'w-6 bg-[#F28DCB]' : 'w-1.5 bg-white/20 hover:bg-white/35'
+                  }`}
+                />
+              ))}
+            </div>
+          )}
+        </div>
+      ) : (
+        <div aria-hidden="true" />
+      )}
     </section>
   )
 }

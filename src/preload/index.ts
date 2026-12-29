@@ -15,12 +15,20 @@ const api: LauncherApi = {
   repairPack: (opts: { resetSeedConfigs: boolean }) =>
     ipcRenderer.invoke('launcher:repair-pack', opts),
   closeOfficialLauncher: () => ipcRenderer.invoke('launcher:close-official'),
+  openOfficialLauncherOnly: () => ipcRenderer.invoke('launcher:open-official-only'),
   getSettings: () => ipcRenderer.invoke('launcher:get-settings'),
   saveSettings: (settings: LauncherSettings) =>
     ipcRenderer.invoke('launcher:save-settings', settings),
   pickDirectory: (title: string) => ipcRenderer.invoke('launcher:pick-directory', title),
   pickFile: (title: string) => ipcRenderer.invoke('launcher:pick-file', title),
   openGameFolder: () => ipcRenderer.invoke('launcher:open-game-folder'),
+  openModsFolder: () => ipcRenderer.invoke('launcher:open-mods-folder'),
+  openScreenshotsFolder: () => ipcRenderer.invoke('launcher:open-screenshots-folder'),
+  listMods: () => ipcRenderer.invoke('launcher:list-mods'),
+  listScreenshots: () => ipcRenderer.invoke('launcher:list-screenshots'),
+  openScreenshot: (fileName: string) => ipcRenderer.invoke('launcher:open-screenshot', fileName),
+  validatePaths: (opts: { customMinecraftDir?: string; customLauncherPath?: string }) =>
+    ipcRenderer.invoke('launcher:validate-paths', opts),
   openExternal: (url: string) => ipcRenderer.invoke('launcher:open-external', url),
   collectCrashReport: () => ipcRenderer.invoke('launcher:collect-crash-report'),
   sendCrashReport: (bundle: CrashReportBundle) =>

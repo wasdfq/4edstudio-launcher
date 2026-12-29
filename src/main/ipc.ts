@@ -1,5 +1,6 @@
 import fs from 'node:fs/promises'
 import os from 'node:os'
+import path from 'node:path'
 import { BrowserWindow, app, dialog, ipcMain, shell } from 'electron'
 import { calculateRecommendedRamGb, clampRamGb } from '../shared/ram'
 import type {
@@ -13,7 +14,13 @@ import type {
 import { loadRemoteConfig } from './config-service'
 import { collectCrashReport, sendCrashReportToWebhook } from './crash-reporter'
 import { DiscordRpcManager } from './discord-rpc'
-import { detectOfficialLauncherExecutable } from './launcher-opener'
+import {
+  assertSafeBasename,
+  listInstalledMods,
+  listScreenshots,
+  validateLauncherPaths
+} from './game-browser'
+import { detectOfficialLauncherExecutable, openOfficialLauncher } from './launcher-opener'
 import { getLauncherPaths } from './paths'
 import { closeOfficialLauncher, detectActivePlayerName } from './profile-patcher'
 import { pingMinecraftServer } from './server-ping'
@@ -134,6 +141,14 @@ export function registerIpcHandlers(ctx: IpcSetupContext): void {
       })
       if (res.status === 'launched') {
         latestPackVersion = res.packVersion
+        const basePaths = getLauncherPaths(userDataDir)
+        const latestSettings = await loadSettings(basePaths.settingsFile)
+        if (latestSettings.closeOnLaunch) {
+          setTimeout(() => {
+            const win = ctx.getWindow()
+            if (win && !win.isDestroyed()) win.close()
+          }, 1500)
+        }
       }
       return res
     } finally {
@@ -170,6 +185,13 @@ export function registerIpcHandlers(ctx: IpcSetupContext): void {
     return closeOfficialLauncher(process.platform)
   })
 
+  ipcMain.handle('launcher:open-official-only', async () => {
+    const basePaths = getLauncherPaths(userDataDir)
+    const settings = await loadSettings(basePaths.settingsFile)
+    const res = await openOfficialLauncher(process.platform, settings.customLauncherPath)
+    return { launched: res.launched, error: res.error }
+  })
+
   ipcMain.handle('launcher:get-settings', async () => {
     const paths = getLauncherPaths(userDataDir)
     return loadSettings(paths.settingsFile)
@@ -183,6 +205,10 @@ export function registerIpcHandlers(ctx: IpcSetupContext): void {
       customMinecraftDir: typeof next.customMinecraftDir === 'string' ? next.customMinecraftDir.trim() : '',
       customLauncherPath: typeof next.customLauncherPath === 'string' ? next.customLauncherPath.trim() : '',
       staffTestMode: Boolean(next.staffTestMode),
+      closeOnLaunch: Boolean(next.closeOnLaunch),
+      uiSoundsEnabled: typeof next.uiSoundsEnabled === 'boolean' ? next.uiSoundsEnabled : true,
+      language: next.language === 'en' ? 'en' : 'th',
+      customJvmArgs: typeof next.customJvmArgs === 'string' ? next.customJvmArgs.trim() : '',
       lastPackVersion: typeof next.lastPackVersion === 'string' ? next.lastPackVersion : '',
       lastInstalledVersionId:
         typeof next.lastInstalledVersionId === 'string' ? next.lastInstalledVersionId : ''
@@ -220,6 +246,44 @@ export function registerIpcHandlers(ctx: IpcSetupContext): void {
     const err = await shell.openPath(paths.gameDir)
     return err === ''
   })
+
+  ipcMain.handle('launcher:open-mods-folder', async () => {
+    const target = path.join(getLauncherPaths(userDataDir).gameDir, 'mods')
+    await fs.mkdir(target, { recursive: true })
+    return (await shell.openPath(target)) === ''
+  })
+
+  ipcMain.handle('launcher:open-screenshots-folder', async () => {
+    const target = path.join(getLauncherPaths(userDataDir).gameDir, 'screenshots')
+    await fs.mkdir(target, { recursive: true })
+    return (await shell.openPath(target)) === ''
+  })
+
+  ipcMain.handle('launcher:list-mods', async () => {
+    return listInstalledMods(getLauncherPaths(userDataDir).gameDir)
+  })
+
+  ipcMain.handle('launcher:list-screenshots', async () => {
+    return listScreenshots(getLauncherPaths(userDataDir).gameDir)
+  })
+
+  ipcMain.handle('launcher:open-screenshot', async (_event, fileName: string) => {
+    try {
+      const safeName = assertSafeBasename(fileName)
+      const full = path.join(getLauncherPaths(userDataDir).gameDir, 'screenshots', safeName)
+      return (await shell.openPath(full)) === ''
+    } catch {
+      return false
+    }
+  })
+
+  ipcMain.handle(
+    'launcher:validate-paths',
+    async (_event, opts?: { customMinecraftDir?: string; customLauncherPath?: string }) => {
+      const paths = getLauncherPaths(userDataDir, opts?.customMinecraftDir)
+      return validateLauncherPaths(paths, opts?.customLauncherPath, process.platform)
+    }
+  )
 
   ipcMain.handle('launcher:open-external', async (_event, url: string) => {
     if (!isAllowedExternalUrl(url)) return false
