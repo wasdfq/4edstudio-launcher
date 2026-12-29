@@ -5,12 +5,14 @@ import type {
   CrashReportBundle,
   InstalledModInfo,
   LauncherSettings,
+  LinkUsernameResult,
   PathValidationStatus,
   ScreenshotInfo,
   SyncProgressEvent,
   UpdateStatus,
   WindowControlAction
 } from '@shared/types'
+import { AccountModal } from './components/AccountModal'
 import { CrashReportModal } from './components/CrashReportModal'
 import { HeroStage } from './components/HeroStage'
 import { LauncherRunningModal } from './components/LauncherRunningModal'
@@ -21,7 +23,6 @@ import { TopNavBar, type NavTab } from './components/TopNavBar'
 import { UpdateBanner } from './components/UpdateBanner'
 import { getUiCopy } from './lib/i18n'
 import {
-  playClickSound,
   playLaunchSound,
   playSuccessSound,
   setUiSoundsEnabled
@@ -101,9 +102,10 @@ function createPreviewBootstrap(): BootstrapPayload {
       language: 'th',
       customJvmArgs: '',
       lastPackVersion: '1.0.0',
-      lastInstalledVersionId: 'fabric-loader-0.16.9-1.20.1'
+      lastInstalledVersionId: 'fabric-loader-0.16.9-1.20.1',
+      manualPlayer: null
     },
-    player: { name: 'NatsuRP', uuid: '8667ba71-b85a-4004-af54-457a9734eed7' },
+    player: { name: 'NatsuRP', uuid: '8667ba71-b85a-4004-af54-457a9734eed7', source: 'official' },
     serverStatus: {
       online: true,
       latencyMs: 28,
@@ -144,6 +146,8 @@ export function App() {
   const [screenshots, setScreenshots] = useState<ScreenshotInfo[]>([])
   const [shotsLoading, setShotsLoading] = useState(false)
   const [pathValidation, setPathValidation] = useState<PathValidationStatus | null>(null)
+
+  const [accountModalOpen, setAccountModalOpen] = useState(false)
 
   const [launcherModalOpen, setLauncherModalOpen] = useState(false)
   const [launcherModalMsg, setLauncherModalMsg] = useState('')
@@ -476,10 +480,100 @@ export function App() {
     }
   }
 
-  const handleSwitchAccount = async () => {
-    playClickSound()
-    if (!api) return
-    await api.openOfficialLauncherOnly()
+  const handleSwitchAccount = () => {
+    setAccountModalOpen(true)
+  }
+
+  const handleLinkUsername = async (username: string): Promise<LinkUsernameResult> => {
+    if (!api) {
+      const clean = username.trim()
+      if (!/^[A-Za-z0-9_]{3,16}$/.test(clean)) {
+        return {
+          ok: false,
+          error: 'ชื่อตัวละคร Minecraft ต้องยาว 3–16 ตัวอักษร (ใช้ได้เฉพาะ A-Z, 0-9 และ _)'
+        }
+      }
+      const mockPlayer = {
+        name: clean,
+        uuid: '8667ba71-b85a-4004-af54-457a9734eed7',
+        source: 'manual' as const
+      }
+      setData((prev) =>
+        prev
+          ? {
+              ...prev,
+              player: mockPlayer,
+              settings: { ...prev.settings, manualPlayer: mockPlayer }
+            }
+          : prev
+      )
+      return { ok: true, player: mockPlayer }
+    }
+
+    const res = await api.linkMinecraftUsername(username)
+    if (res.ok && res.player) {
+      setData((prev) =>
+        prev
+          ? {
+              ...prev,
+              player: res.player!,
+              settings: { ...prev.settings, manualPlayer: res.player! }
+            }
+          : prev
+      )
+    }
+    return res
+  }
+
+  const handleUnlinkManual = async () => {
+    if (!api) {
+      setData((prev) =>
+        prev
+          ? {
+              ...prev,
+              player: null,
+              settings: { ...prev.settings, manualPlayer: null }
+            }
+          : prev
+      )
+      return
+    }
+    const res = await api.unlinkManualPlayer()
+    setData((prev) =>
+      prev
+        ? {
+            ...prev,
+            player: res.player,
+            launcherDetected: res.launcherDetected,
+            settings: { ...prev.settings, manualPlayer: null }
+          }
+        : prev
+    )
+  }
+
+  const handleOpenOfficialLauncher = async () => {
+    if (!api) {
+      return { launched: true }
+    }
+    return api.openOfficialLauncherOnly()
+  }
+
+  const handleRedetectOfficial = async () => {
+    if (!api) {
+      return { found: Boolean(data.player), player: data.player }
+    }
+    const res = await api.redetectOfficialAccount()
+    setData((prev) =>
+      prev
+        ? {
+            ...prev,
+            player: res.player,
+            launcherDetected: res.launcherDetected,
+            settings: res.found ? { ...prev.settings, manualPlayer: null } : prev.settings
+          }
+        : prev
+    )
+    return { found: res.found, player: res.player }
   }
 
   return (
@@ -493,7 +587,7 @@ export function App() {
         copy={copy}
         onNavigate={setTab}
         onOpenExternal={handleOpenExternal}
-        onSwitchAccount={() => void handleSwitchAccount()}
+        onSwitchAccount={handleSwitchAccount}
         onControl={handleWindowControl}
       />
 
@@ -586,6 +680,20 @@ export function App() {
           </motion.div>
         </AnimatePresence>
       </main>
+
+      <AccountModal
+        open={accountModalOpen}
+        player={data.player}
+        launcherDetected={data.launcherDetected}
+        copy={copy}
+        onLinkUsername={handleLinkUsername}
+        onUnlinkManual={handleUnlinkManual}
+        onOpenOfficialLauncher={handleOpenOfficialLauncher}
+        onRedetectOfficial={handleRedetectOfficial}
+        onOpenSettings={() => setTab('settings')}
+        onOpenExternal={handleOpenExternal}
+        onClose={() => setAccountModalOpen(false)}
+      />
 
       <LauncherRunningModal
         open={launcherModalOpen}

@@ -22,9 +22,14 @@ import {
 } from './game-browser'
 import { detectOfficialLauncherExecutable, openOfficialLauncher } from './launcher-opener'
 import { getLauncherPaths } from './paths'
-import { closeOfficialLauncher, detectActivePlayerName } from './profile-patcher'
+import {
+  closeOfficialLauncher,
+  detectActivePlayerName,
+  lookupOfficialMinecraftProfile,
+  resolveEffectivePlayer
+} from './profile-patcher'
 import { pingMinecraftServer } from './server-ping'
-import { loadSettings, saveSettings } from './settings-store'
+import { loadSettings, sanitizeManualPlayer, saveSettings } from './settings-store'
 import { runSyncPipeline } from './sync-orchestrator'
 import { AppUpdaterService } from './updater'
 
@@ -84,11 +89,12 @@ export function registerIpcHandlers(ctx: IpcSetupContext): void {
 
     void ctx.discordRpc.init(config.discordRpc)
 
-    const [player, serverStatus, launcherExec] = await Promise.all([
+    const [officialPlayer, serverStatus, launcherExec] = await Promise.all([
       detectActivePlayerName(paths.accountsJsonPath),
       pingMinecraftServer(config.server.host, config.server.port, 4500),
       detectOfficialLauncherExecutable(process.platform, settings.customLauncherPath)
     ])
+    const player = resolveEffectivePlayer(officialPlayer, settings.manualPlayer)
 
     return {
       appVersion: app.getVersion(),
@@ -119,12 +125,78 @@ export function registerIpcHandlers(ctx: IpcSetupContext): void {
     latestConfigWebhook = config.crashReport.webhookUrl
     latestRuntimeSummary = `MC ${config.runtime.minecraftVersion} / ${config.runtime.modLoader} ${config.runtime.loaderVersion}`.trim()
 
-    const [serverStatus, player] = await Promise.all([
+    const [serverStatus, officialPlayer, launcherExec] = await Promise.all([
       pingMinecraftServer(config.server.host, config.server.port, 4500),
-      detectActivePlayerName(paths.accountsJsonPath)
+      detectActivePlayerName(paths.accountsJsonPath),
+      detectOfficialLauncherExecutable(process.platform, settings.customLauncherPath)
     ])
+    const player = resolveEffectivePlayer(officialPlayer, settings.manualPlayer)
 
-    return { config, configFromCache: fromCache, configWarning: warning, serverStatus, player }
+    return {
+      config,
+      configFromCache: fromCache,
+      configWarning: warning,
+      serverStatus,
+      player,
+      launcherDetected: Boolean(launcherExec)
+    }
+  })
+
+  ipcMain.handle('launcher:link-username', async (_event, username: string) => {
+    const res = await lookupOfficialMinecraftProfile(typeof username === 'string' ? username : '')
+    if (res.ok && res.player) {
+      const basePaths = getLauncherPaths(userDataDir)
+      const settings = await loadSettings(basePaths.settingsFile)
+      await saveSettings(basePaths.settingsFile, {
+        ...settings,
+        manualPlayer: res.player
+      })
+    }
+    return res
+  })
+
+  ipcMain.handle('launcher:unlink-manual-player', async () => {
+    const basePaths = getLauncherPaths(userDataDir)
+    const settings = await loadSettings(basePaths.settingsFile)
+    const saved = await saveSettings(basePaths.settingsFile, {
+      ...settings,
+      manualPlayer: null
+    })
+    const paths = getLauncherPaths(userDataDir, saved.customMinecraftDir)
+    const [officialPlayer, launcherExec] = await Promise.all([
+      detectActivePlayerName(paths.accountsJsonPath),
+      detectOfficialLauncherExecutable(process.platform, saved.customLauncherPath)
+    ])
+    return {
+      player: resolveEffectivePlayer(officialPlayer, null),
+      launcherDetected: Boolean(launcherExec)
+    }
+  })
+
+  ipcMain.handle('launcher:redetect-official-account', async () => {
+    const basePaths = getLauncherPaths(userDataDir)
+    const settings = await loadSettings(basePaths.settingsFile)
+    const paths = getLauncherPaths(userDataDir, settings.customMinecraftDir)
+    const [officialPlayer, launcherExec] = await Promise.all([
+      detectActivePlayerName(paths.accountsJsonPath),
+      detectOfficialLauncherExecutable(process.platform, settings.customLauncherPath)
+    ])
+    if (officialPlayer) {
+      await saveSettings(basePaths.settingsFile, {
+        ...settings,
+        manualPlayer: null
+      })
+      return {
+        found: true,
+        player: { ...officialPlayer, source: 'official' as const },
+        launcherDetected: Boolean(launcherExec)
+      }
+    }
+    return {
+      found: false,
+      player: resolveEffectivePlayer(null, settings.manualPlayer),
+      launcherDetected: Boolean(launcherExec)
+    }
   })
 
   ipcMain.handle('launcher:sync-and-play', async () => {
@@ -211,7 +283,8 @@ export function registerIpcHandlers(ctx: IpcSetupContext): void {
       customJvmArgs: typeof next.customJvmArgs === 'string' ? next.customJvmArgs.trim() : '',
       lastPackVersion: typeof next.lastPackVersion === 'string' ? next.lastPackVersion : '',
       lastInstalledVersionId:
-        typeof next.lastInstalledVersionId === 'string' ? next.lastInstalledVersionId : ''
+        typeof next.lastInstalledVersionId === 'string' ? next.lastInstalledVersionId : '',
+      manualPlayer: sanitizeManualPlayer(next.manualPlayer)
     }
     return saveSettings(paths.settingsFile, sanitized)
   })
@@ -295,7 +368,8 @@ export function registerIpcHandlers(ctx: IpcSetupContext): void {
     const basePaths = getLauncherPaths(userDataDir)
     const settings = await loadSettings(basePaths.settingsFile)
     const paths = getLauncherPaths(userDataDir, settings.customMinecraftDir)
-    const player = await detectActivePlayerName(paths.accountsJsonPath)
+    const officialPlayer = await detectActivePlayerName(paths.accountsJsonPath)
+    const player = resolveEffectivePlayer(officialPlayer, settings.manualPlayer)
     const totalMem = os.totalmem()
     const ramGb =
       settings.ramGb === 'auto'

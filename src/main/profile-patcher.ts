@@ -2,7 +2,7 @@ import { execFile } from 'node:child_process'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { promisify } from 'node:util'
-import type { DetectedPlayer } from '../shared/types'
+import type { DetectedPlayer, LinkUsernameResult } from '../shared/types'
 
 const execFileAsync = promisify(execFile)
 
@@ -141,12 +141,13 @@ export async function upsertMinecraftProfile(
 export async function detectActivePlayerName(
   accountsJsonPath: string
 ): Promise<DetectedPlayer | null> {
-  const candidates = [
+  const mcDir = path.dirname(accountsJsonPath)
+  const accountCandidates = [
     accountsJsonPath,
-    path.join(path.dirname(accountsJsonPath), 'launcher_accounts_microsoft_store.json')
+    path.join(mcDir, 'launcher_accounts_microsoft_store.json')
   ]
 
-  for (const candidate of candidates) {
+  for (const candidate of accountCandidates) {
     try {
       const rawText = await fs.readFile(candidate, 'utf8')
       const parsed = JSON.parse(rawText) as {
@@ -160,9 +161,10 @@ export async function detectActivePlayerName(
 
       const activeId =
         typeof parsed.activeAccountLocalId === 'string' ? parsed.activeAccountLocalId : ''
-      const orderedKeys = activeId && parsed.accounts[activeId]
-        ? [activeId, ...Object.keys(parsed.accounts).filter((k) => k !== activeId)]
-        : Object.keys(parsed.accounts)
+      const orderedKeys =
+        activeId && parsed.accounts[activeId]
+          ? [activeId, ...Object.keys(parsed.accounts).filter((k) => k !== activeId)]
+          : Object.keys(parsed.accounts)
 
       for (const key of orderedKeys) {
         const profile = parsed.accounts[key]?.minecraftProfile
@@ -178,7 +180,159 @@ export async function detectActivePlayerName(
     }
   }
 
+  // Legacy Official Launcher authenticationDatabase fallback (displayName + profileId ONLY)
+  try {
+    const rawText = await fs.readFile(path.join(mcDir, 'launcher_profiles.json'), 'utf8')
+    const parsed = JSON.parse(rawText) as {
+      authenticationDatabase?: Record<
+        string,
+        { profiles?: Record<string, { displayName?: unknown }> }
+      >
+    }
+    if (parsed && typeof parsed === 'object' && parsed.authenticationDatabase) {
+      for (const entry of Object.values(parsed.authenticationDatabase)) {
+        if (!entry || typeof entry !== 'object' || !entry.profiles) continue
+        for (const [profileId, profile] of Object.entries(entry.profiles)) {
+          if (
+            profile &&
+            typeof profile.displayName === 'string' &&
+            profile.displayName.trim().length > 0
+          ) {
+            return {
+              name: profile.displayName.trim(),
+              uuid: profileId.trim()
+            }
+          }
+        }
+      }
+    }
+  } catch {
+    // Ignore missing or unreadable launcher_profiles.json
+  }
+
+  // usercache.json fallback: pick newest valid expiresOn entry
+  try {
+    const rawText = await fs.readFile(path.join(mcDir, 'usercache.json'), 'utf8')
+    const parsed = JSON.parse(rawText) as unknown
+    if (Array.isArray(parsed)) {
+      let best: { name: string; uuid: string; ts: number } | null = null
+      for (const item of parsed) {
+        if (!item || typeof item !== 'object') continue
+        const rec = item as { name?: unknown; uuid?: unknown; expiresOn?: unknown }
+        if (typeof rec.name !== 'string' || !rec.name.trim()) continue
+        const ts = typeof rec.expiresOn === 'string' ? Date.parse(rec.expiresOn) : Number.NaN
+        if (!Number.isFinite(ts)) continue
+        if (!best || ts > best.ts) {
+          best = {
+            name: rec.name.trim(),
+            uuid: typeof rec.uuid === 'string' ? rec.uuid.trim() : '',
+            ts
+          }
+        }
+      }
+      if (best) {
+        return { name: best.name, uuid: best.uuid }
+      }
+    }
+  } catch {
+    // Ignore missing or unreadable usercache.json
+  }
+
   return null
+}
+
+export function formatDashedUuid(raw: string): string {
+  const trimmed = raw.trim()
+  const compact = trimmed.replace(/-/g, '')
+  if (/^[0-9a-f]{32}$/i.test(compact)) {
+    const lower = compact.toLowerCase()
+    return `${lower.slice(0, 8)}-${lower.slice(8, 12)}-${lower.slice(12, 16)}-${lower.slice(16, 20)}-${lower.slice(20, 32)}`
+  }
+  return trimmed
+}
+
+export function resolveEffectivePlayer(
+  official: DetectedPlayer | null,
+  manualPlayer: DetectedPlayer | null
+): DetectedPlayer | null {
+  if (manualPlayer?.name?.trim()) {
+    return {
+      name: manualPlayer.name.trim(),
+      uuid: (manualPlayer.uuid ?? '').trim(),
+      source: 'manual'
+    }
+  }
+  if (official?.name?.trim()) {
+    return {
+      name: official.name.trim(),
+      uuid: (official.uuid ?? '').trim(),
+      source: 'official'
+    }
+  }
+  return null
+}
+
+export async function lookupOfficialMinecraftProfile(
+  username: string,
+  fetchImpl: typeof fetch = fetch
+): Promise<LinkUsernameResult> {
+  const clean = username.trim()
+  if (!/^[A-Za-z0-9_]{3,16}$/.test(clean)) {
+    return {
+      ok: false,
+      error: 'ชื่อตัวละคร Minecraft ต้องยาว 3–16 ตัวอักษร (ใช้ได้เฉพาะ A-Z, 0-9 และ _)'
+    }
+  }
+
+  const encoded = encodeURIComponent(clean)
+  const endpoints = [
+    `https://api.mojang.com/users/profiles/minecraft/${encoded}`,
+    `https://api.minecraftservices.com/minecraft/profile/lookup/name/${encoded}`
+  ]
+
+  let sawNotFound = false
+  let sawNetworkOrServerError = false
+
+  for (const url of endpoints) {
+    try {
+      const res = await fetchImpl(url, {
+        headers: { Accept: 'application/json' },
+        signal: AbortSignal.timeout(8000)
+      })
+      if (res.status === 200) {
+        const data = (await res.json()) as { id?: unknown; name?: unknown }
+        if (typeof data.id === 'string' && typeof data.name === 'string' && data.name.trim()) {
+          return {
+            ok: true,
+            player: {
+              name: data.name.trim(),
+              uuid: formatDashedUuid(data.id),
+              source: 'manual'
+            }
+          }
+        }
+        sawNetworkOrServerError = true
+      } else if (res.status === 204 || res.status === 404) {
+        sawNotFound = true
+      } else {
+        sawNetworkOrServerError = true
+      }
+    } catch {
+      sawNetworkOrServerError = true
+    }
+  }
+
+  if (sawNotFound && !sawNetworkOrServerError) {
+    return {
+      ok: false,
+      error: `ไม่พบบัญชี Minecraft แท้ชื่อ "${clean}" กรุณาตรวจสอบตัวสะกด`
+    }
+  }
+
+  return {
+    ok: false,
+    error: 'ไม่สามารถเชื่อมต่อ Mojang API ได้ในขณะนี้ กรุณาลองใหม่อีกครั้ง'
+  }
 }
 
 export async function isOfficialLauncherRunning(

@@ -1,14 +1,25 @@
-import { spawn } from 'node:child_process'
+import { execFile, spawn } from 'node:child_process'
 import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
+import { promisify } from 'node:util'
+
+const execFileAsync = promisify(execFile)
 
 export interface DetectedLauncherTarget {
   kind: 'exe' | 'uwp' | 'mac-app'
   target: string
 }
 
-async function exists(target: string): Promise<boolean> {
+export interface LauncherOpenerDeps {
+  exists?: (target: string) => Promise<boolean>
+  getStorePackageFamilyName?: () => Promise<string | null>
+}
+
+const DEFAULT_STORE_FAMILY_NAME = 'Microsoft.4297127D64EC6_8wekyb3d8bbwe'
+const XBOX_GAMES_EXE = 'C:\\XboxGames\\Minecraft Launcher\\Content\\Minecraft.exe'
+
+async function defaultExists(target: string): Promise<boolean> {
   try {
     await fs.access(target)
     return true
@@ -17,10 +28,34 @@ async function exists(target: string): Promise<boolean> {
   }
 }
 
+async function defaultGetStorePackageFamilyName(): Promise<string | null> {
+  if (process.platform !== 'win32') return ''
+  try {
+    const { stdout } = await execFileAsync(
+      'powershell.exe',
+      [
+        '-NoProfile',
+        '-NonInteractive',
+        '-Command',
+        "(Get-AppxPackage -Name 'Microsoft.4297127D64EC6' -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty PackageFamilyName)"
+      ],
+      { windowsHide: true, timeout: 4000 }
+    )
+    return stdout.trim()
+  } catch {
+    return null
+  }
+}
+
 export async function detectOfficialLauncherExecutable(
   platform: NodeJS.Platform = process.platform,
-  customPath?: string
+  customPath?: string,
+  deps?: LauncherOpenerDeps
 ): Promise<DetectedLauncherTarget | null> {
+  const exists = deps?.exists ?? defaultExists
+  const getStorePackageFamilyName =
+    deps?.getStorePackageFamilyName ?? defaultGetStorePackageFamilyName
+
   if (customPath && customPath.trim()) {
     const resolved = path.resolve(customPath.trim())
     if (await exists(resolved)) {
@@ -32,14 +67,7 @@ export async function detectOfficialLauncherExecutable(
   }
 
   if (platform === 'win32') {
-    const candidates = [
-      'C:\\XboxGames\\Minecraft Launcher\\Content\\Minecraft.exe',
-      path.join(
-        process.env.LOCALAPPDATA || '',
-        'Microsoft',
-        'WindowsApps',
-        'Minecraft.exe'
-      ),
+    const standaloneCandidates = [
       path.join(
         process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)',
         'Minecraft Launcher',
@@ -52,14 +80,35 @@ export async function detectOfficialLauncherExecutable(
       )
     ]
 
-    for (const candidate of candidates) {
+    for (const candidate of standaloneCandidates) {
       if (candidate && (await exists(candidate))) {
         return { kind: 'exe', target: candidate }
       }
     }
 
-    // Microsoft Store URI fallback works even when WindowsApps EXE isn't directly readable
-    return { kind: 'uwp', target: 'minecraft://' }
+    const windowsAppsExe = path.join(
+      process.env.LOCALAPPDATA || '',
+      'Microsoft',
+      'WindowsApps',
+      'Minecraft.exe'
+    )
+    if (process.env.LOCALAPPDATA && (await exists(windowsAppsExe))) {
+      return {
+        kind: 'uwp',
+        target: `shell:AppsFolder\\${DEFAULT_STORE_FAMILY_NAME}!Minecraft`
+      }
+    }
+
+    const family = await getStorePackageFamilyName()
+    if (family && family.length > 0) {
+      return { kind: 'uwp', target: `shell:AppsFolder\\${family}!Minecraft` }
+    }
+    if (family === null && (await exists(XBOX_GAMES_EXE))) {
+      return { kind: 'exe', target: XBOX_GAMES_EXE }
+    }
+
+    // Confirmed Store Appx is not registered — do not pick orphaned XboxGames binary or lie about UWP
+    return null
   }
 
   if (platform === 'darwin') {
@@ -78,26 +127,65 @@ export async function detectOfficialLauncherExecutable(
   return null
 }
 
-function spawnDetached(command: string, args: string[]): Promise<void> {
+function spawnDetached(
+  command: string,
+  args: string[],
+  opts?: { hideWindow?: boolean; checkQuickExitMs?: number }
+): Promise<void> {
+  const hideWindow = opts?.hideWindow ?? false
+  const checkQuickExitMs = opts?.checkQuickExitMs ?? 0
+
   return new Promise((resolve, reject) => {
+    let settled = false
+    const finish = (fn: () => void) => {
+      if (settled) return
+      settled = true
+      fn()
+    }
+
     const child = spawn(command, args, {
       detached: true,
       stdio: 'ignore',
-      windowsHide: true
+      windowsHide: hideWindow
     })
-    child.once('error', reject)
+
+    child.once('error', (err) => {
+      finish(() => reject(err))
+    })
+
     child.once('spawn', () => {
-      child.unref()
-      resolve()
+      if (checkQuickExitMs <= 0) {
+        child.unref()
+        finish(resolve)
+        return
+      }
+
+      const timer = setTimeout(() => {
+        child.removeListener('exit', onQuickExit)
+        child.unref()
+        finish(resolve)
+      }, checkQuickExitMs)
+
+      const onQuickExit = (code: number | null) => {
+        clearTimeout(timer)
+        if (typeof code === 'number' && code !== 0) {
+          finish(() => reject(new Error(`โปรแกรมปิดตัวลงทันที (exit code ${code})`)))
+          return
+        }
+        finish(resolve)
+      }
+
+      child.once('exit', onQuickExit)
     })
   })
 }
 
 export async function openOfficialLauncher(
   platform: NodeJS.Platform = process.platform,
-  customPath?: string
+  customPath?: string,
+  deps?: LauncherOpenerDeps
 ): Promise<{ launched: boolean; method: string; error?: string }> {
-  const target = await detectOfficialLauncherExecutable(platform, customPath)
+  const target = await detectOfficialLauncherExecutable(platform, customPath, deps)
   if (!target) {
     return {
       launched: false,
@@ -105,34 +193,36 @@ export async function openOfficialLauncher(
       error:
         platform === 'darwin'
           ? 'ไม่พบ Minecraft.app ในโฟลเดอร์ Applications กรุณาติดตั้ง Minecraft Launcher ของแท้หรือเลือกตำแหน่งไฟล์ใน Settings'
-          : 'ไม่พบ Minecraft Launcher ของแท้ กรุณาเลือกตำแหน่งไฟล์ใน Settings'
+          : 'ไม่พบ Minecraft Launcher ของแท้ในเครื่อง กรุณาติดตั้งจาก minecraft.net/download หรือเลือกไฟล์โปรแกรมในหน้าตั้งค่า'
     }
   }
 
+  const getStorePackageFamilyName =
+    deps?.getStorePackageFamilyName ?? defaultGetStorePackageFamilyName
+
   try {
     if (target.kind === 'mac-app') {
-      await spawnDetached('open', [target.target])
+      await spawnDetached('open', [target.target], { hideWindow: false })
       return { launched: true, method: 'mac-app' }
     }
 
     if (target.kind === 'uwp') {
-      // Launch Microsoft Store Minecraft Launcher via shell URI
-      await spawnDetached('cmd.exe', ['/c', 'start', '', 'shell:AppsFolder\\Microsoft.4297127D64EC6_8wekyb3d8bbwe!Minecraft'])
+      await spawnDetached('explorer.exe', [target.target], { hideWindow: false })
       return { launched: true, method: 'uwp-store' }
     }
 
     try {
-      await spawnDetached(target.target, [])
+      await spawnDetached(target.target, [], { hideWindow: false, checkQuickExitMs: 450 })
       return { launched: true, method: 'exe' }
     } catch (spawnErr) {
       if (platform === 'win32') {
-        await spawnDetached('cmd.exe', [
-          '/c',
-          'start',
-          '',
-          'shell:AppsFolder\\Microsoft.4297127D64EC6_8wekyb3d8bbwe!Minecraft'
-        ])
-        return { launched: true, method: 'uwp-store-fallback' }
+        const family = await getStorePackageFamilyName()
+        if (family && family.length > 0) {
+          await spawnDetached('explorer.exe', [`shell:AppsFolder\\${family}!Minecraft`], {
+            hideWindow: false
+          })
+          return { launched: true, method: 'uwp-store-fallback' }
+        }
       }
       throw spawnErr
     }

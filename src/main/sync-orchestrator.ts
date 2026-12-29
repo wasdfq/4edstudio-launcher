@@ -20,6 +20,7 @@ import { getLauncherPaths } from './paths'
 import {
   detectActivePlayerName,
   isOfficialLauncherRunning,
+  resolveEffectivePlayer,
   upsertMinecraftProfile
 } from './profile-patcher'
 import { loadSettings, saveSettings } from './settings-store'
@@ -99,7 +100,8 @@ export async function runSyncPipeline(opts: RunSyncOptions): Promise<SyncResult>
     const paths = getLauncherPaths(opts.userDataDir, settings.customMinecraftDir)
 
     const { config } = await deps.loadRemoteConfig(opts.remoteConfigUrl, paths.configCacheFile)
-    const player = await deps.detectActivePlayerName(paths.accountsJsonPath)
+    const officialPlayer = await deps.detectActivePlayerName(paths.accountsJsonPath)
+    const player = resolveEffectivePlayer(officialPlayer, settings.manualPlayer)
 
     if (!repair && !isPlayerAllowedDuringMaintenance(config, player, settings.staffTestMode)) {
       const msg =

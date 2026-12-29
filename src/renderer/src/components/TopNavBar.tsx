@@ -1,6 +1,6 @@
 import { motion } from 'motion/react'
 import { Minus, Square, User, X } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { DetectedPlayer, LinksConfig, WindowControlAction } from '@shared/types'
 import type { UiCopy } from '../lib/i18n'
 import { playClickSound } from '../lib/ui-sound'
@@ -34,6 +34,10 @@ export function TopNavBar({
   onControl
 }: TopNavBarProps) {
   const [avatarFailed, setAvatarFailed] = useState(false)
+
+  useEffect(() => {
+    setAvatarFailed(false)
+  }, [player?.uuid, player?.name])
 
   const tabs: Array<{ id: NavTab; label: string }> = [
     { id: 'home', label: copy.navHome },
@@ -144,10 +148,13 @@ export function TopNavBar({
                 className="h-4 w-4 rounded-[2px] object-cover"
               />
             ) : (
-              <User className="ink-3 h-3.5 w-3.5" />
+              <span className="flex items-center gap-1.5">
+                {!player && <span className="bg-accent h-1.5 w-1.5 rounded-full" />}
+                <User className="ink-3 h-3.5 w-3.5" />
+              </span>
             )}
-            <span className="font-mono-num ink-2 max-w-[96px] truncate text-[11px]">
-              {player ? player.name : 'Account'}
+            <span className="font-mono-num ink-2 max-w-[108px] truncate text-[11px]">
+              {player ? player.name : copy.connectAccount}
             </span>
           </button>
         </div>

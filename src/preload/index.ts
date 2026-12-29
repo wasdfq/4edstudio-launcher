@@ -11,6 +11,10 @@ import type {
 const api: LauncherApi = {
   getBootstrap: () => ipcRenderer.invoke('launcher:get-bootstrap'),
   refreshStatus: () => ipcRenderer.invoke('launcher:refresh-status'),
+  linkMinecraftUsername: (username: string) =>
+    ipcRenderer.invoke('launcher:link-username', username),
+  unlinkManualPlayer: () => ipcRenderer.invoke('launcher:unlink-manual-player'),
+  redetectOfficialAccount: () => ipcRenderer.invoke('launcher:redetect-official-account'),
   syncAndPlay: () => ipcRenderer.invoke('launcher:sync-and-play'),
   repairPack: (opts: { resetSeedConfigs: boolean }) =>
     ipcRenderer.invoke('launcher:repair-pack', opts),

@@ -100,11 +100,21 @@ export interface LauncherSettings {
   customJvmArgs: string
   lastPackVersion: string
   lastInstalledVersionId: string
+  manualPlayer: DetectedPlayer | null
 }
+
+export type PlayerAccountSource = 'official' | 'manual'
 
 export interface DetectedPlayer {
   name: string
   uuid: string
+  source?: PlayerAccountSource
+}
+
+export interface LinkUsernameResult {
+  ok: boolean
+  player?: DetectedPlayer
+  error?: string
 }
 
 export interface PlayerSampleEntry {
@@ -250,6 +260,17 @@ export interface LauncherApi {
     configWarning?: string
     serverStatus: ServerStatus
     player: DetectedPlayer | null
+    launcherDetected: boolean
+  }>
+  linkMinecraftUsername: (username: string) => Promise<LinkUsernameResult>
+  unlinkManualPlayer: () => Promise<{
+    player: DetectedPlayer | null
+    launcherDetected: boolean
+  }>
+  redetectOfficialAccount: () => Promise<{
+    found: boolean
+    player: DetectedPlayer | null
+    launcherDetected: boolean
   }>
   syncAndPlay: () => Promise<SyncResult>
   repairPack: (opts: { resetSeedConfigs: boolean }) => Promise<SyncResult>

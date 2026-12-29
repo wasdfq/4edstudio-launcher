@@ -6,7 +6,10 @@ import {
   PROFILE_KEY,
   closeOfficialLauncher,
   detectActivePlayerName,
+  formatDashedUuid,
   isOfficialLauncherRunning,
+  lookupOfficialMinecraftProfile,
+  resolveEffectivePlayer,
   upsertMinecraftProfile
 } from '../src/main/profile-patcher'
 
@@ -169,5 +172,126 @@ describe('profile-patcher', () => {
     })
     expect(closed).toBe(true)
     expect(killedCommands.every((c) => !c.toLowerCase().includes('java'))).toBe(true)
+  })
+
+  it('falls back to microsoft store accounts, authenticationDatabase, and newest usercache entry without leaking tokens', async () => {
+    const dir = await makeTempDir()
+    const accPath = path.join(dir, 'launcher_accounts.json')
+
+    // 1. Microsoft Store accounts file
+    await fs.writeFile(
+      path.join(dir, 'launcher_accounts_microsoft_store.json'),
+      JSON.stringify({
+        activeAccountLocalId: 'ms-1',
+        accounts: {
+          'ms-1': {
+            accessToken: 'MS_SECRET_TOKEN',
+            minecraftProfile: { id: 'ms-uuid-1', name: 'StorePlayer' }
+          }
+        }
+      }),
+      'utf8'
+    )
+    const msPlayer = await detectActivePlayerName(accPath)
+    expect(msPlayer).toEqual({ name: 'StorePlayer', uuid: 'ms-uuid-1' })
+    expect(Object.keys(msPlayer!)).toEqual(['name', 'uuid'])
+
+    await fs.rm(path.join(dir, 'launcher_accounts_microsoft_store.json'))
+
+    // 2. Legacy authenticationDatabase inside launcher_profiles.json
+    await fs.writeFile(
+      path.join(dir, 'launcher_profiles.json'),
+      JSON.stringify({
+        authenticationDatabase: {
+          'legacy-acc': {
+            accessToken: 'LEGACY_SECRET_TOKEN',
+            profiles: {
+              'legacy-uuid': { displayName: 'LegacyPlayer' }
+            }
+          }
+        }
+      }),
+      'utf8'
+    )
+    const legacyPlayer = await detectActivePlayerName(accPath)
+    expect(legacyPlayer).toEqual({ name: 'LegacyPlayer', uuid: 'legacy-uuid' })
+    expect(Object.keys(legacyPlayer!)).toEqual(['name', 'uuid'])
+
+    await fs.rm(path.join(dir, 'launcher_profiles.json'))
+
+    // 3. usercache.json newest entry
+    await fs.writeFile(
+      path.join(dir, 'usercache.json'),
+      JSON.stringify([
+        { name: 'OlderUser', uuid: 'old-u', expiresOn: '2026-01-01 00:00:00 +0000' },
+        { name: 'NewestUser', uuid: 'new-u', expiresOn: '2026-12-20 12:00:00 +0000' },
+        { name: 'BadDate', uuid: 'bad-u', expiresOn: 'not-a-date' }
+      ]),
+      'utf8'
+    )
+    const cachedPlayer = await detectActivePlayerName(accPath)
+    expect(cachedPlayer).toEqual({ name: 'NewestUser', uuid: 'new-u' })
+    expect(Object.keys(cachedPlayer!)).toEqual(['name', 'uuid'])
+  })
+
+  it('resolves effective player preferring manual IGN and formats UUIDs', () => {
+    expect(formatDashedUuid('8667BA71B85A4004AF54457A9734EED7')).toBe(
+      '8667ba71-b85a-4004-af54-457a9734eed7'
+    )
+    expect(formatDashedUuid('already-custom')).toBe('already-custom')
+
+    expect(
+      resolveEffectivePlayer(
+        { name: 'OfficialOne', uuid: 'u1' },
+        { name: 'ManualOne', uuid: 'u2' }
+      )
+    ).toEqual({ name: 'ManualOne', uuid: 'u2', source: 'manual' })
+
+    expect(resolveEffectivePlayer({ name: 'OfficialOne', uuid: 'u1' }, null)).toEqual({
+      name: 'OfficialOne',
+      uuid: 'u1',
+      source: 'official'
+    })
+
+    expect(resolveEffectivePlayer(null, null)).toBeNull()
+  })
+
+  it('verifies official Minecraft usernames via Mojang API with validation and error handling', async () => {
+    // Invalid chars/length rejected without calling fetch
+    let called = false
+    const invalid = await lookupOfficialMinecraftProfile('ab!', (async () => {
+      called = true
+      throw new Error('should not call')
+    }) as typeof fetch)
+    expect(invalid.ok).toBe(false)
+    expect(called).toBe(false)
+
+    // 200 success with dashed UUID
+    const ok = await lookupOfficialMinecraftProfile('NatsuRP', (async () => ({
+      status: 200,
+      json: async () => ({ id: '8667ba71b85a4004af54457a9734eed7', name: 'NatsuRP' })
+    })) as unknown as typeof fetch)
+    expect(ok).toEqual({
+      ok: true,
+      player: {
+        name: 'NatsuRP',
+        uuid: '8667ba71-b85a-4004-af54-457a9734eed7',
+        source: 'manual'
+      }
+    })
+
+    // 404 not found
+    const missing = await lookupOfficialMinecraftProfile('NoSuchName123', (async () => ({
+      status: 404
+    })) as unknown as typeof fetch)
+    expect(missing.ok).toBe(false)
+    expect(missing.error).toContain('NoSuchName123')
+
+    // Network failure
+    const offline = await lookupOfficialMinecraftProfile('NatsuRP', (async () => {
+      throw new Error('ECONNRESET')
+    }) as unknown as typeof fetch)
+    expect(offline.ok).toBe(false)
+    expect(offline.error).toContain('Mojang API')
   })
 })

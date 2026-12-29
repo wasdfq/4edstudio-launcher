@@ -1,6 +1,6 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
-import type { LauncherSettings, UiLanguage } from '../shared/types'
+import type { DetectedPlayer, LauncherSettings, UiLanguage } from '../shared/types'
 
 export const DEFAULT_LAUNCHER_SETTINGS: LauncherSettings = {
   ramGb: 'auto',
@@ -12,7 +12,18 @@ export const DEFAULT_LAUNCHER_SETTINGS: LauncherSettings = {
   language: 'th',
   customJvmArgs: '',
   lastPackVersion: '',
-  lastInstalledVersionId: ''
+  lastInstalledVersionId: '',
+  manualPlayer: null
+}
+
+export function sanitizeManualPlayer(raw: unknown): DetectedPlayer | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
+  const candidate = raw as { name?: unknown; uuid?: unknown }
+  if (typeof candidate.name !== 'string') return null
+  const name = candidate.name.trim()
+  if (!name) return null
+  const uuid = typeof candidate.uuid === 'string' ? candidate.uuid.trim() : ''
+  return { name, uuid, source: 'manual' }
 }
 
 export async function loadSettings(filePath: string): Promise<LauncherSettings> {
@@ -35,7 +46,8 @@ export async function loadSettings(filePath: string): Promise<LauncherSettings> 
       customJvmArgs: typeof raw.customJvmArgs === 'string' ? raw.customJvmArgs : '',
       lastPackVersion: typeof raw.lastPackVersion === 'string' ? raw.lastPackVersion : '',
       lastInstalledVersionId:
-        typeof raw.lastInstalledVersionId === 'string' ? raw.lastInstalledVersionId : ''
+        typeof raw.lastInstalledVersionId === 'string' ? raw.lastInstalledVersionId : '',
+      manualPlayer: sanitizeManualPlayer(raw.manualPlayer)
     }
   } catch {
     return { ...DEFAULT_LAUNCHER_SETTINGS }
