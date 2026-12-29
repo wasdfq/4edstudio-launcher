@@ -272,7 +272,7 @@ export interface LauncherApi {
   openExternal: (url: string) => Promise<boolean>
   collectCrashReport: () => Promise<CrashReportBundle>
   sendCrashReport: (bundle: CrashReportBundle) => Promise<CrashReportSendResult>
-  checkForUpdate: () => Promise<UpdateStatus>
+  checkForUpdate: (opts?: { silent?: boolean }) => Promise<UpdateStatus>
   installUpdate: () => Promise<boolean>
   windowControl: (action: WindowControlAction) => void
   onSyncProgress: (callback: (event: SyncProgressEvent) => void) => () => void

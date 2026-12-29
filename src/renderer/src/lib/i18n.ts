@@ -57,7 +57,11 @@ const DICT = {
     startRepair: 'เริ่มซ่อมแซมไฟล์',
     checkUpdate: 'เช็กอัปเดต',
     restartUpdate: 'รีสตาร์ทเพื่ออัปเดต',
-    downloadDmg: 'ดาวน์โหลด .dmg'
+    downloadDmg: 'ดาวน์โหลด .dmg',
+    updateDownloading: 'กำลังดาวน์โหลดอัปเดต',
+    updateReady: 'อัปเดตพร้อมติดตั้งแล้ว',
+    updateAvailableMac: 'พบ Launcher เวอร์ชันใหม่',
+    dismiss: 'ปิดการแจ้งเตือน'
   },
   en: {
     navHome: 'Home',
@@ -115,7 +119,11 @@ const DICT = {
     startRepair: 'Run repair',
     checkUpdate: 'Check updates',
     restartUpdate: 'Restart to update',
-    downloadDmg: 'Download .dmg'
+    downloadDmg: 'Download .dmg',
+    updateDownloading: 'Downloading update',
+    updateReady: 'Update ready to install',
+    updateAvailableMac: 'New launcher version available',
+    dismiss: 'Dismiss'
   }
 } as const
 

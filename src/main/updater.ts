@@ -1,28 +1,14 @@
 import { app } from 'electron'
 import { autoUpdater } from 'electron-updater'
+import { compareSemver, normalizeVersion, selectMacDmgAsset } from '../shared/semver'
 import type { UpdateStatus } from '../shared/types'
-
-function normalizeVersion(v: string): string {
-  return v.trim().replace(/^v/i, '')
-}
-
-function compareSemver(a: string, b: string): number {
-  const pa = normalizeVersion(a).split('.').map((n) => parseInt(n, 10) || 0)
-  const pb = normalizeVersion(b).split('.').map((n) => parseInt(n, 10) || 0)
-  const len = Math.max(pa.length, pb.length)
-  for (let i = 0; i < len; i += 1) {
-    const da = pa[i] ?? 0
-    const db = pb[i] ?? 0
-    if (da > db) return 1
-    if (da < db) return -1
-  }
-  return 0
-}
 
 export class AppUpdaterService {
   private status: UpdateStatus
   private onStatus?: (status: UpdateStatus) => void
   private initializedAutoUpdater = false
+  private checking = false
+  private silentCheck = false
 
   constructor(
     private readonly repoSlug: string,
@@ -61,7 +47,8 @@ export class AppUpdaterService {
         available: true,
         latestVersion: info.version,
         downloading: true,
-        canAutoInstall: true
+        canAutoInstall: true,
+        error: undefined
       })
     })
 
@@ -70,7 +57,8 @@ export class AppUpdaterService {
         checked: true,
         available: false,
         latestVersion: info.version,
-        downloading: false
+        downloading: false,
+        error: undefined
       })
     })
 
@@ -88,11 +76,20 @@ export class AppUpdaterService {
         latestVersion: info.version,
         downloading: false,
         downloaded: true,
-        progressPercent: 100
+        progressPercent: 100,
+        error: undefined
       })
     })
 
     autoUpdater.on('error', (err) => {
+      if (this.silentCheck) {
+        this.emit({
+          checked: true,
+          downloading: false,
+          error: undefined
+        })
+        return
+      }
       this.emit({
         checked: true,
         downloading: false,
@@ -101,37 +98,54 @@ export class AppUpdaterService {
     })
   }
 
-  async checkForUpdates(): Promise<UpdateStatus> {
-    const currentVersion = app.getVersion()
-    this.emit({ currentVersion, error: undefined })
-
-    // Unsigned macOS builds use GitHub Releases API check + in-app .dmg link
-    if (process.platform === 'darwin') {
-      return this.checkGitHubReleaseForMac(currentVersion)
-    }
-
-    if (!app.isPackaged) {
-      return this.emit({
-        checked: true,
-        available: false,
-        latestVersion: currentVersion,
-        error: 'โหมดพัฒนา (Dev Mode) ข้ามการอัปเดตอัตโนมัติ'
-      })
-    }
-
-    this.setupElectronUpdater()
-    try {
-      await autoUpdater.checkForUpdates()
+  async checkForUpdates(opts?: { silent?: boolean }): Promise<UpdateStatus> {
+    if (this.checking || this.status.downloading) {
       return this.status
-    } catch (err) {
-      return this.emit({
-        checked: true,
-        error: `เช็กอัปเดตไม่สำเร็จ: ${(err as Error).message}`
-      })
+    }
+
+    const silent = Boolean(opts?.silent)
+    this.silentCheck = silent
+    this.checking = true
+
+    try {
+      const currentVersion = app.getVersion()
+      this.emit({ currentVersion, error: undefined })
+
+      // Unsigned macOS builds use GitHub Releases API check + in-app .dmg link
+      if (process.platform === 'darwin') {
+        return await this.checkGitHubReleaseForMac(currentVersion, silent)
+      }
+
+      if (!app.isPackaged) {
+        if (silent) return this.status
+        return this.emit({
+          checked: true,
+          available: false,
+          latestVersion: currentVersion,
+          error: 'โหมดพัฒนา (Dev Mode) ข้ามการอัปเดตอัตโนมัติ'
+        })
+      }
+
+      this.setupElectronUpdater()
+      try {
+        await autoUpdater.checkForUpdates()
+        return this.status
+      } catch (err) {
+        if (silent) return this.emit({ checked: true, error: undefined })
+        return this.emit({
+          checked: true,
+          error: `เช็กอัปเดตไม่สำเร็จ: ${(err as Error).message}`
+        })
+      }
+    } finally {
+      this.checking = false
     }
   }
 
-  private async checkGitHubReleaseForMac(currentVersion: string): Promise<UpdateStatus> {
+  private async checkGitHubReleaseForMac(
+    currentVersion: string,
+    silent: boolean
+  ): Promise<UpdateStatus> {
     const slug = this.repoSlug.trim()
     if (!slug || slug.includes('<owner>')) {
       return this.emit({
@@ -148,6 +162,14 @@ export class AppUpdaterService {
         signal: AbortSignal.timeout(15_000)
       })
       if (!res.ok) {
+        if (silent) {
+          return this.emit({
+            checked: true,
+            available: false,
+            canAutoInstall: false,
+            error: undefined
+          })
+        }
         return this.emit({
           checked: true,
           available: false,
@@ -164,21 +186,25 @@ export class AppUpdaterService {
 
       const latest = normalizeVersion(data.tag_name ?? currentVersion)
       const isNewer = compareSemver(latest, currentVersion) > 0
-      const dmgAsset =
-        data.assets?.find(
-          (a) =>
-            a.name?.endsWith('.dmg') &&
-            (process.arch === 'arm64' ? a.name.includes('arm64') : a.name.includes('x64'))
-        ) ?? data.assets?.find((a) => a.name?.endsWith('.dmg'))
+      const dmgAsset = selectMacDmgAsset(data.assets, process.arch)
 
       return this.emit({
         checked: true,
         available: isNewer,
         latestVersion: latest,
         downloadUrl: dmgAsset?.browser_download_url ?? data.html_url ?? '',
-        canAutoInstall: false
+        canAutoInstall: false,
+        error: undefined
       })
     } catch (err) {
+      if (silent) {
+        return this.emit({
+          checked: true,
+          available: false,
+          canAutoInstall: false,
+          error: undefined
+        })
+      }
       return this.emit({
         checked: true,
         available: false,

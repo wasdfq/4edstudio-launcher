@@ -320,8 +320,8 @@ export function registerIpcHandlers(ctx: IpcSetupContext): void {
     return sendCrashReportToWebhook(latestConfigWebhook, bundle)
   })
 
-  ipcMain.handle('launcher:check-update', async () => {
-    return updater.checkForUpdates()
+  ipcMain.handle('launcher:check-update', async (_event, opts?: { silent?: boolean }) => {
+    return updater.checkForUpdates(opts)
   })
 
   ipcMain.handle('launcher:install-update', async () => {

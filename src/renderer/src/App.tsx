@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from 'motion/react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type {
   BootstrapPayload,
   CrashReportBundle,
@@ -22,6 +22,7 @@ import { SettingsView } from './components/SettingsView'
 import { SidebarRail, type NavTab } from './components/SidebarRail'
 import { SplashScreen } from './components/SplashScreen'
 import { TitleBar } from './components/TitleBar'
+import { UpdateBanner } from './components/UpdateBanner'
 import { getUiCopy } from './lib/i18n'
 import {
   playClickSound,
@@ -151,6 +152,8 @@ export function App() {
   const [lastLaunchHint, setLastLaunchHint] = useState('')
   const [lastError, setLastError] = useState('')
   const [updateStatus, setUpdateStatus] = useState<UpdateStatus | null>(null)
+  const [updateBannerDismissed, setUpdateBannerDismissed] = useState(false)
+  const prevUpdateDownloadedRef = useRef(false)
 
   const [mods, setMods] = useState<InstalledModInfo[]>([])
   const [modsLoading, setModsLoading] = useState(false)
@@ -193,9 +196,31 @@ export function App() {
     void init()
 
     const unsubProgress = api?.onSyncProgress((ev) => setProgress(ev))
-    const unsubUpdate = api?.onUpdateStatus((status) => setUpdateStatus(status))
+    const unsubUpdate = api?.onUpdateStatus((status) => {
+      setUpdateStatus(status)
+      if (status.downloaded && !prevUpdateDownloadedRef.current) {
+        setUpdateBannerDismissed(false)
+      }
+      prevUpdateDownloadedRef.current = status.downloaded
+    })
+
+    // Silent automatic startup update check after splash reveal
+    const updateTimer = api
+      ? window.setTimeout(() => {
+          void api.checkForUpdate({ silent: true }).then((status) => {
+            if (!active) return
+            setUpdateStatus(status)
+            if (status.downloaded && !prevUpdateDownloadedRef.current) {
+              setUpdateBannerDismissed(false)
+            }
+            prevUpdateDownloadedRef.current = status.downloaded
+          }).catch(() => undefined)
+        }, 1200)
+      : undefined
+
     return () => {
       active = false
+      if (updateTimer !== undefined) window.clearTimeout(updateTimer)
       unsubProgress?.()
       unsubUpdate?.()
     }
@@ -524,6 +549,18 @@ export function App() {
         />
 
         <main className="flex min-w-0 flex-1 flex-col">
+          <AnimatePresence>
+            {updateStatus?.available && !updateBannerDismissed && (
+              <UpdateBanner
+                status={updateStatus}
+                copy={copy}
+                onInstall={() => void api?.installUpdate()}
+                onOpenDownload={handleOpenExternal}
+                onDismiss={() => setUpdateBannerDismissed(true)}
+              />
+            )}
+          </AnimatePresence>
+
           <AnimatePresence mode="wait">
             {tab === 'home' && (
               <motion.div

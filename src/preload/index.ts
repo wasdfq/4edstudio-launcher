@@ -33,7 +33,8 @@ const api: LauncherApi = {
   collectCrashReport: () => ipcRenderer.invoke('launcher:collect-crash-report'),
   sendCrashReport: (bundle: CrashReportBundle) =>
     ipcRenderer.invoke('launcher:send-crash-report', bundle),
-  checkForUpdate: () => ipcRenderer.invoke('launcher:check-update'),
+  checkForUpdate: (opts?: { silent?: boolean }) =>
+    ipcRenderer.invoke('launcher:check-update', opts),
   installUpdate: () => ipcRenderer.invoke('launcher:install-update'),
   windowControl: (action: WindowControlAction) => {
     ipcRenderer.send('launcher:window-control', action)
