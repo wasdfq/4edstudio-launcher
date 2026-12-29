@@ -219,16 +219,7 @@ export function HeroStage({
         )}
       </div>
 
-      {/* Bottom meta note */}
-      <div className="relative z-10 text-xs text-[#7E7E90]">
-        {serverStatus.online && serverStatus.motd ? (
-          <p className="truncate">{serverStatus.motd}</p>
-        ) : (
-          <p>
-            ซิงก์มอดและปักหมุด IP แยกโฟลเดอร์ไว้ให้เรียบร้อย — ไม่กระทบ .minecraft เดิมของคุณ
-          </p>
-        )}
-      </div>
+      <div aria-hidden="true" />
     </section>
   )
 }

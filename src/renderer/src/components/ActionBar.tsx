@@ -55,16 +55,9 @@ export function ActionBar({
             <span className="truncate">{lastLaunchHint}</span>
           </div>
         ) : (
-          <div className="flex flex-col gap-0.5">
-            <span className="text-xs font-medium text-[#C8C8D4]">
-              พร้อมเชื่อมต่อ Minecraft Launcher ของแท้
-            </span>
-            <span className="text-xs text-[#7E7E90]">
-              {packVersion
-                ? `แพ็กล่าสุดในเครื่อง: v${packVersion}`
-                : 'กด Sync & Play เพื่อให้ระบบเตรียมมอดและโปรไฟล์ให้อัตโนมัติ'}
-            </span>
-          </div>
+          <span className="text-xs font-medium text-[#8E8E9E]">
+            {packVersion ? `พร้อมเล่น · v${packVersion}` : 'พร้อมใช้งาน'}
+          </span>
         )}
       </div>
 
