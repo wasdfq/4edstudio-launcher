@@ -9,7 +9,9 @@ import {
   formatDashedUuid,
   isOfficialLauncherRunning,
   lookupOfficialMinecraftProfile,
+  offlineUuidForName,
   resolveEffectivePlayer,
+  resolveOrCreatePlayerProfile,
   upsertMinecraftProfile
 } from '../src/main/profile-patcher'
 
@@ -293,5 +295,44 @@ describe('profile-patcher', () => {
     }) as unknown as typeof fetch)
     expect(offline.ok).toBe(false)
     expect(offline.error).toContain('Mojang API')
+  })
+
+  it('generates deterministic offline UUID v3 and allows RP profile creation when Mojang misses or is offline', async () => {
+    const u1 = offlineUuidForName('NatsuRP')
+    const u2 = offlineUuidForName('NatsuRP')
+    expect(u1).toBe(u2)
+    expect(u1).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-3[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/)
+
+    // Valid Mojang account -> source: manual with real UUID
+    const mojangOk = await resolveOrCreatePlayerProfile('NatsuRP', (async () => ({
+      status: 200,
+      json: async () => ({ id: '8667ba71b85a4004af54457a9734eed7', name: 'NatsuRP' })
+    })) as unknown as typeof fetch)
+    expect(mojangOk).toEqual({
+      ok: true,
+      player: {
+        name: 'NatsuRP',
+        uuid: '8667ba71-b85a-4004-af54-457a9734eed7',
+        source: 'manual'
+      }
+    })
+
+    // Custom RP name not found on Mojang -> falls back to offline RP profile cleanly
+    const rpFallback = await resolveOrCreatePlayerProfile('CustomRP_01', (async () => ({
+      status: 404
+    })) as unknown as typeof fetch)
+    expect(rpFallback.ok).toBe(true)
+    expect(rpFallback.player).toEqual({
+      name: 'CustomRP_01',
+      uuid: offlineUuidForName('CustomRP_01'),
+      source: 'offline'
+    })
+    expect(
+      resolveEffectivePlayer({ name: 'OfficialOne', uuid: 'u1' }, rpFallback.player!)?.source
+    ).toBe('offline')
+
+    // Invalid username rejected
+    const bad = await resolveOrCreatePlayerProfile('a!')
+    expect(bad.ok).toBe(false)
   })
 })

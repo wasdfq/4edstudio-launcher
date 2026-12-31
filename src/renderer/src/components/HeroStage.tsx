@@ -21,6 +21,7 @@ interface HeroStageProps {
   serverStatus: ServerStatus
   refreshing: boolean
   busy: boolean
+  gameRunning: boolean
   lockedByMaintenance: boolean
   progress: SyncProgressEvent | null
   lastLaunchHint: string
@@ -70,6 +71,7 @@ export function HeroStage({
   serverStatus,
   refreshing,
   busy,
+  gameRunning,
   lockedByMaintenance,
   progress,
   lastLaunchHint,
@@ -231,16 +233,18 @@ export function HeroStage({
               onPointerMove={handleCtaMove}
               onPointerLeave={() => setCtaOffset({ x: 0, y: 0 })}
               onClick={() => {
-                if (!busy && !lockedByMaintenance) onSyncAndPlay()
+                if (!busy && !gameRunning && !lockedByMaintenance) onSyncAndPlay()
               }}
-              disabled={busy || lockedByMaintenance}
+              disabled={busy || gameRunning || lockedByMaintenance}
               className={`focus-ring relative inline-flex h-12 items-center justify-center overflow-hidden rounded-[6px] px-6 text-[13px] font-semibold tracking-[0.01em] transition-[background-color,border-color,opacity,transform] duration-150 disabled:cursor-not-allowed ${
                 busy
                   ? 'hairline-strong surface-2 ink-1 min-w-[272px]'
-                  : 'btn-primary min-w-[196px]'
-              } ${lockedByMaintenance && !busy ? 'opacity-45' : ''}`}
+                  : gameRunning
+                    ? 'hairline-strong surface-1 ink-ok min-w-[196px]'
+                    : 'btn-primary min-w-[196px]'
+              } ${lockedByMaintenance && !busy && !gameRunning ? 'opacity-45' : ''}`}
               style={
-                !busy && !lockedByMaintenance
+                !busy && !gameRunning && !lockedByMaintenance
                   ? { transform: `translate3d(${ctaOffset.x}px, ${ctaOffset.y}px, 0)` }
                   : undefined
               }
@@ -261,6 +265,11 @@ export function HeroStage({
                     <span className="font-mono-num ink-accent">{Math.round(pct)}%</span>
                   </span>
                 </>
+              ) : gameRunning ? (
+                <span className="flex items-center gap-2 text-xs font-medium">
+                  <span className="bg-ok h-2 w-2 rounded-full" />
+                  <span>{copy.gameRunning}</span>
+                </span>
               ) : lockedByMaintenance ? (
                 <span>{copy.maintenanceLocked}</span>
               ) : (

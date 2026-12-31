@@ -103,12 +103,20 @@ export interface LauncherSettings {
   manualPlayer: DetectedPlayer | null
 }
 
-export type PlayerAccountSource = 'official' | 'manual'
+export type PlayerAccountSource = 'official' | 'manual' | 'offline'
 
 export interface DetectedPlayer {
   name: string
   uuid: string
   source?: PlayerAccountSource
+}
+
+export interface GameProcessEvent {
+  state: 'idle' | 'launching' | 'running' | 'exited'
+  pid?: number
+  exitCode?: number | null
+  crashed?: boolean
+  errorSummary?: string
 }
 
 export interface LinkUsernameResult {
@@ -138,6 +146,7 @@ export type SyncStage =
   | 'checking'
   | 'java'
   | 'loader'
+  | 'assets'
   | 'mods'
   | 'servers'
   | 'profile'
@@ -172,6 +181,14 @@ export type SyncResult =
     }
   | {
       status: 'launcher-running'
+      message: string
+    }
+  | {
+      status: 'game-running'
+      message: string
+    }
+  | {
+      status: 'account-required'
       message: string
     }
   | {
@@ -248,6 +265,7 @@ export interface BootstrapPayload {
   gameDir: string
   minecraftDir: string
   launcherDetected: boolean
+  gameRunning: boolean
 }
 
 export type WindowControlAction = 'minimize' | 'maximize' | 'close'
@@ -263,6 +281,7 @@ export interface LauncherApi {
     launcherDetected: boolean
   }>
   linkMinecraftUsername: (username: string) => Promise<LinkUsernameResult>
+  setPlayerProfile: (username: string) => Promise<LinkUsernameResult>
   unlinkManualPlayer: () => Promise<{
     player: DetectedPlayer | null
     launcherDetected: boolean
@@ -298,4 +317,5 @@ export interface LauncherApi {
   windowControl: (action: WindowControlAction) => void
   onSyncProgress: (callback: (event: SyncProgressEvent) => void) => () => void
   onUpdateStatus: (callback: (status: UpdateStatus) => void) => () => void
+  onGameState: (callback: (event: GameProcessEvent) => void) => () => void
 }

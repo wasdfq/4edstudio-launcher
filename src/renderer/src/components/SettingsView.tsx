@@ -27,7 +27,6 @@ interface SettingsViewProps {
   copy: UiCopy
   onSaveSettings: (next: LauncherSettings) => Promise<void>
   onPickDirectory: (title: string) => Promise<string | null>
-  onPickFile: (title: string) => Promise<string | null>
   onOpenGameFolder: () => void
   onRepair: (resetSeedConfigs: boolean) => void
   onCheckUpdate: () => void
@@ -98,7 +97,6 @@ export function SettingsView({
   copy,
   onSaveSettings,
   onPickDirectory,
-  onPickFile,
   onOpenGameFolder,
   onRepair,
   onCheckUpdate,
@@ -334,32 +332,6 @@ export function SettingsView({
                     className="btn-quiet h-[34px] w-[108px] shrink-0 rounded-[4px] text-xs"
                   >
                     {copy.browse}
-                  </button>
-                </div>
-              </div>
-
-              <div className="space-y-1.5">
-                <span className="ink-3 text-[11px]">{copy.pathLauncher}</span>
-                <div className="flex items-center gap-2">
-                  <div className="hairline surface-1 flex min-w-0 flex-1 items-center gap-2 rounded-[4px] px-3 py-2">
-                    <PathIndicator
-                      ok={pathValidation?.launcherValid ?? true}
-                      title={pathValidation?.launcherDetail || copy.pathMissing}
-                    />
-                    <span className="font-mono-num ink-2 truncate text-[11px]">
-                      {settings.customLauncherPath || pathValidation?.launcherDetail || 'Auto'}
-                    </span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      playClickSound()
-                      const chosen = await onPickFile(copy.pathLauncher)
-                      if (chosen) await commit({ customLauncherPath: chosen })
-                    }}
-                    className="btn-quiet h-[34px] w-[108px] shrink-0 rounded-[4px] text-xs"
-                  >
-                    {copy.pickFile}
                   </button>
                 </div>
               </div>

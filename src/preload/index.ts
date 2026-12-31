@@ -1,6 +1,7 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type {
   CrashReportBundle,
+  GameProcessEvent,
   LauncherApi,
   LauncherSettings,
   SyncProgressEvent,
@@ -13,6 +14,8 @@ const api: LauncherApi = {
   refreshStatus: () => ipcRenderer.invoke('launcher:refresh-status'),
   linkMinecraftUsername: (username: string) =>
     ipcRenderer.invoke('launcher:link-username', username),
+  setPlayerProfile: (username: string) =>
+    ipcRenderer.invoke('launcher:set-player-profile', username),
   unlinkManualPlayer: () => ipcRenderer.invoke('launcher:unlink-manual-player'),
   redetectOfficialAccount: () => ipcRenderer.invoke('launcher:redetect-official-account'),
   syncAndPlay: () => ipcRenderer.invoke('launcher:sync-and-play'),
@@ -55,6 +58,13 @@ const api: LauncherApi = {
     ipcRenderer.on('launcher:update-status', listener)
     return () => {
       ipcRenderer.removeListener('launcher:update-status', listener)
+    }
+  },
+  onGameState: (callback: (event: GameProcessEvent) => void) => {
+    const listener = (_e: Electron.IpcRendererEvent, data: GameProcessEvent) => callback(data)
+    ipcRenderer.on('launcher:game-state', listener)
+    return () => {
+      ipcRenderer.removeListener('launcher:game-state', listener)
     }
   }
 }

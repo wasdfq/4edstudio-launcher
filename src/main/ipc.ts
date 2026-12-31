@@ -6,6 +6,7 @@ import { calculateRecommendedRamGb, clampRamGb } from '../shared/ram'
 import type {
   BootstrapPayload,
   CrashReportBundle,
+  GameProcessEvent,
   LauncherSettings,
   SyncProgressEvent,
   UpdateStatus,
@@ -13,6 +14,7 @@ import type {
 } from '../shared/types'
 import { loadRemoteConfig } from './config-service'
 import { collectCrashReport, sendCrashReportToWebhook } from './crash-reporter'
+import { DirectGameLauncher } from './direct-launcher'
 import { DiscordRpcManager } from './discord-rpc'
 import {
   assertSafeBasename,
@@ -25,8 +27,8 @@ import { getLauncherPaths } from './paths'
 import {
   closeOfficialLauncher,
   detectActivePlayerName,
-  lookupOfficialMinecraftProfile,
-  resolveEffectivePlayer
+  resolveEffectivePlayer,
+  resolveOrCreatePlayerProfile
 } from './profile-patcher'
 import { pingMinecraftServer } from './server-ping'
 import { loadSettings, sanitizeManualPlayer, saveSettings } from './settings-store'
@@ -54,12 +56,33 @@ export function registerIpcHandlers(ctx: IpcSetupContext): void {
   let latestConfigWebhook = ''
   let latestRuntimeSummary = 'MC 1.20.1 / fabric'
   let latestPackVersion = ''
+  let latestProjectName = 'Project 4Edstudio'
+  let latestIdleRpcState = 'Roleplay Server'
   let syncInFlight = false
+  const gameLauncher = new DirectGameLauncher()
 
   const sendUpdateStatus = (status: UpdateStatus) => {
     const win = ctx.getWindow()
     if (win && !win.isDestroyed()) {
       win.webContents.send('launcher:update-status', status)
+    }
+  }
+
+  const sendGameState = (event: GameProcessEvent) => {
+    const win = ctx.getWindow()
+    if (win && !win.isDestroyed()) {
+      win.webContents.send('launcher:game-state', event)
+    }
+    if (event.state === 'running') {
+      void ctx.discordRpc.setActivity(latestProjectName, 'Playing Minecraft')
+      void loadSettings(getLauncherPaths(userDataDir).settingsFile).then((s) => {
+        if (s.closeOnLaunch) {
+          const current = ctx.getWindow()
+          if (current && !current.isDestroyed()) current.close()
+        }
+      })
+    } else if (event.state === 'exited') {
+      void ctx.discordRpc.setActivity(latestProjectName, latestIdleRpcState)
     }
   }
 
@@ -86,6 +109,8 @@ export function registerIpcHandlers(ctx: IpcSetupContext): void {
     latestConfigWebhook = config.crashReport.webhookUrl
     latestRuntimeSummary = `MC ${config.runtime.minecraftVersion} / ${config.runtime.modLoader} ${config.runtime.loaderVersion}`.trim()
     latestPackVersion = settings.lastPackVersion
+    latestProjectName = config.projectName
+    latestIdleRpcState = config.discordRpc.state || 'Roleplay Server'
 
     void ctx.discordRpc.init(config.discordRpc)
 
@@ -109,7 +134,8 @@ export function registerIpcHandlers(ctx: IpcSetupContext): void {
       serverStatus,
       gameDir: paths.gameDir,
       minecraftDir: paths.minecraftDir,
-      launcherDetected: Boolean(launcherExec)
+      launcherDetected: Boolean(launcherExec),
+      gameRunning: gameLauncher.isRunning()
     }
   })
 
@@ -143,7 +169,20 @@ export function registerIpcHandlers(ctx: IpcSetupContext): void {
   })
 
   ipcMain.handle('launcher:link-username', async (_event, username: string) => {
-    const res = await lookupOfficialMinecraftProfile(typeof username === 'string' ? username : '')
+    const res = await resolveOrCreatePlayerProfile(typeof username === 'string' ? username : '')
+    if (res.ok && res.player) {
+      const basePaths = getLauncherPaths(userDataDir)
+      const settings = await loadSettings(basePaths.settingsFile)
+      await saveSettings(basePaths.settingsFile, {
+        ...settings,
+        manualPlayer: res.player
+      })
+    }
+    return res
+  })
+
+  ipcMain.handle('launcher:set-player-profile', async (_event, username: string) => {
+    const res = await resolveOrCreatePlayerProfile(typeof username === 'string' ? username : '')
     if (res.ok && res.player) {
       const basePaths = getLauncherPaths(userDataDir)
       const settings = await loadSettings(basePaths.settingsFile)
@@ -208,19 +247,20 @@ export function registerIpcHandlers(ctx: IpcSetupContext): void {
       const res = await runSyncPipeline({
         userDataDir,
         remoteConfigUrl: ctx.remoteConfigUrl,
+        appVersion: app.getVersion(),
         repair: false,
-        onProgress: sendSyncProgress
+        onProgress: sendSyncProgress,
+        deps: {
+          isGameRunning: () => gameLauncher.isRunning(),
+          launchDirectGame: (launchOpts) =>
+            gameLauncher.launchGame({
+              ...launchOpts,
+              onStateChange: sendGameState
+            })
+        }
       })
       if (res.status === 'launched') {
         latestPackVersion = res.packVersion
-        const basePaths = getLauncherPaths(userDataDir)
-        const latestSettings = await loadSettings(basePaths.settingsFile)
-        if (latestSettings.closeOnLaunch) {
-          setTimeout(() => {
-            const win = ctx.getWindow()
-            if (win && !win.isDestroyed()) win.close()
-          }, 1500)
-        }
       }
       return res
     } finally {

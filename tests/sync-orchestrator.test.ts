@@ -1,6 +1,7 @@
 import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
+import type { ResolvedVersion } from '@xmcl/core'
 import { afterEach, describe, expect, it } from 'vitest'
 import { loadRemoteConfig } from '../src/main/config-service'
 import { DEFAULT_LAUNCHER_SETTINGS } from '../src/main/settings-store'
@@ -63,10 +64,7 @@ function makeFakeDeps(order: string[], overrides: Partial<SyncDependencies> = {}
       return sampleManifest
     },
     detectActivePlayerName: async () => ({ name: 'RegularPlayer', uuid: 'u-1' }),
-    isOfficialLauncherRunning: async () => {
-      order.push('check-running')
-      return false
-    },
+    isGameRunning: () => false,
     ensureJavaRuntime: async () => {
       order.push('java')
       return { javaExec: 'java.exe', javawExec: 'javaw.exe' }
@@ -75,6 +73,11 @@ function makeFakeDeps(order: string[], overrides: Partial<SyncDependencies> = {}
       order.push('loader')
       return { versionId: 'fabric-loader-0.16.9-1.20.1' }
     },
+    parseVersion: async () => ({ id: 'fabric-loader-0.16.9-1.20.1' }) as unknown as ResolvedVersion,
+    ensureMinecraftAssets: async () => {
+      order.push('assets')
+      return { total: 10, downloaded: 0, skipped: 10 }
+    },
     syncPackFiles: async () => {
       order.push('mods')
       return { downloaded: ['mods/a.jar'], skipped: [], deleted: [] }
@@ -82,19 +85,16 @@ function makeFakeDeps(order: string[], overrides: Partial<SyncDependencies> = {}
     upsertPinnedServer: async () => {
       order.push('servers')
     },
-    upsertMinecraftProfile: async () => {
-      order.push('profile')
-    },
-    openOfficialLauncher: async () => {
+    launchDirectGame: async () => {
       order.push('launch')
-      return { launched: true, method: 'exe' }
+      return { pid: 9999 }
     },
     ...overrides
   }
 }
 
 describe('sync-orchestrator', () => {
-  it('runs complete happy-path pipeline in exact order', async () => {
+  it('runs complete direct-launch happy-path pipeline in exact order', async () => {
     const dir = await makeTempDir()
     const order: string[] = []
     const stages: string[] = []
@@ -102,21 +102,20 @@ describe('sync-orchestrator', () => {
     const res = await runSyncPipeline({
       userDataDir: dir,
       remoteConfigUrl: 'https://raw.githubusercontent.com/4Ed/pack/main/config.json',
+      appVersion: '1.0.0',
       deps: makeFakeDeps(order),
       onProgress: (ev) => stages.push(ev.stage)
     })
 
-    expect(res.status).toBe('launched')
+    expect(res).toMatchObject({ status: 'launched', launchMethod: 'direct' })
     expect(order).toEqual([
       'config',
       'manifest',
-      'check-running',
       'java',
       'loader',
+      'assets',
       'mods',
       'servers',
-      'check-running',
-      'profile',
       'launch'
     ])
     expect(stages[stages.length - 1]).toBe('done')
@@ -142,27 +141,32 @@ describe('sync-orchestrator', () => {
       })
     })
     expect(res).toEqual({ status: 'maintenance', message: 'อัปเดตซีซั่น 2' })
-    expect(order).not.toContain('profile')
+    expect(order).not.toContain('launch')
   })
 
-  it('pauses before patching profile if Official Minecraft Launcher is running', async () => {
+  it('returns account-required when no player name is set and game-running when already playing', async () => {
     const dir = await makeTempDir()
-    const order: string[] = []
-
-    const res = await runSyncPipeline({
+    const orderNoAccount: string[] = []
+    const noAcc = await runSyncPipeline({
       userDataDir: dir,
       remoteConfigUrl: 'https://example.com/config.json',
-      deps: makeFakeDeps(order, {
-        isOfficialLauncherRunning: async () => {
-          order.push('check-running')
-          return true
-        }
+      deps: makeFakeDeps(orderNoAccount, {
+        detectActivePlayerName: async () => null
       })
     })
+    expect(noAcc.status).toBe('account-required')
+    expect(orderNoAccount).not.toContain('launch')
 
-    expect(res.status).toBe('launcher-running')
-    expect(order).not.toContain('profile')
-    expect(order).not.toContain('launch')
+    const orderRunning: string[] = []
+    const running = await runSyncPipeline({
+      userDataDir: dir,
+      remoteConfigUrl: 'https://example.com/config.json',
+      deps: makeFakeDeps(orderRunning, {
+        isGameRunning: () => true
+      })
+    })
+    expect(running.status).toBe('game-running')
+    expect(orderRunning).not.toContain('launch')
   })
 
   it('falls back to cached remote config when offline', async () => {

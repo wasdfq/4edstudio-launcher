@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { promisify } from 'node:util'
@@ -251,6 +252,14 @@ export function formatDashedUuid(raw: string): string {
   return trimmed
 }
 
+export function offlineUuidForName(username: string): string {
+  const bytes = Buffer.from(createHash('md5').update(`OfflinePlayer:${username.trim()}`).digest())
+  bytes[6] = (bytes[6] & 0x0f) | 0x30
+  bytes[8] = (bytes[8] & 0x3f) | 0x80
+  const hex = bytes.toString('hex')
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`
+}
+
 export function resolveEffectivePlayer(
   official: DetectedPlayer | null,
   manualPlayer: DetectedPlayer | null
@@ -259,7 +268,7 @@ export function resolveEffectivePlayer(
     return {
       name: manualPlayer.name.trim(),
       uuid: (manualPlayer.uuid ?? '').trim(),
-      source: 'manual'
+      source: manualPlayer.source === 'offline' ? 'offline' : 'manual'
     }
   }
   if (official?.name?.trim()) {
@@ -270,6 +279,39 @@ export function resolveEffectivePlayer(
     }
   }
   return null
+}
+
+export async function resolveOrCreatePlayerProfile(
+  username: string,
+  fetchImpl: typeof fetch = fetch
+): Promise<LinkUsernameResult> {
+  const clean = username.trim()
+  if (!/^[A-Za-z0-9_]{3,16}$/.test(clean)) {
+    return {
+      ok: false,
+      error: 'ชื่อตัวละครต้องยาว 3–16 ตัวอักษร (ใช้ได้เฉพาะ A-Z, 0-9 และ _)'
+    }
+  }
+
+  const official = await lookupOfficialMinecraftProfile(clean, fetchImpl)
+  if (official.ok && official.player) {
+    return {
+      ok: true,
+      player: {
+        ...official.player,
+        source: 'manual'
+      }
+    }
+  }
+
+  return {
+    ok: true,
+    player: {
+      name: clean,
+      uuid: offlineUuidForName(clean),
+      source: 'offline'
+    }
+  }
 }
 
 export async function lookupOfficialMinecraftProfile(

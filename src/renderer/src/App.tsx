@@ -123,7 +123,8 @@ function createPreviewBootstrap(): BootstrapPayload {
     },
     gameDir: 'C:\\Users\\Player\\AppData\\Roaming\\4edstudio-launcher\\game',
     minecraftDir: 'C:\\Users\\Player\\AppData\\Roaming\\.minecraft',
-    launcherDetected: true
+    launcherDetected: true,
+    gameRunning: false
   }
 }
 
@@ -148,6 +149,8 @@ export function App() {
   const [pathValidation, setPathValidation] = useState<PathValidationStatus | null>(null)
 
   const [accountModalOpen, setAccountModalOpen] = useState(false)
+  const [accountPrompt, setAccountPrompt] = useState('')
+  const [gameRunning, setGameRunning] = useState(false)
 
   const [launcherModalOpen, setLauncherModalOpen] = useState(false)
   const [launcherModalMsg, setLauncherModalMsg] = useState('')
@@ -166,6 +169,7 @@ export function App() {
         const payload = api ? await api.getBootstrap() : createPreviewBootstrap()
         if (!active) return
         setData(payload)
+        setGameRunning(payload.gameRunning)
         setUiSoundsEnabled(payload.settings.uiSoundsEnabled)
         const accent = payload.config.theme.accentColor?.trim()
         if (accent) {
@@ -179,6 +183,26 @@ export function App() {
     void init()
 
     const unsubProgress = api?.onSyncProgress((ev) => setProgress(ev))
+    const unsubGame = api?.onGameState((ev) => {
+      if (ev.state === 'launching') {
+        setGameRunning(true)
+        setLastError('')
+        setLastLaunchHint('กำลังเปิดตัวเกม Minecraft...')
+      } else if (ev.state === 'running') {
+        setGameRunning(true)
+        setLastError('')
+        setLastLaunchHint('เกม Minecraft เปิดอยู่ — เลือก Multiplayer เพื่อเข้าเซิร์ฟเวอร์')
+      } else if (ev.state === 'exited') {
+        setGameRunning(false)
+        if (ev.crashed) {
+          setLastLaunchHint('')
+          const codeLabel = typeof ev.exitCode === 'number' ? ` (exit code ${ev.exitCode})` : ''
+          setLastError(`เกม Minecraft ปิดตัวผิดปกติ${codeLabel} กด "แจ้งบั๊ก" เพื่อดู Log`)
+        } else {
+          setLastLaunchHint('')
+        }
+      }
+    })
     const unsubUpdate = api?.onUpdateStatus((status) => {
       setUpdateStatus(status)
       if (status.downloaded && !prevUpdateDownloadedRef.current) {
@@ -207,6 +231,7 @@ export function App() {
       active = false
       if (updateTimer !== undefined) window.clearTimeout(updateTimer)
       unsubProgress?.()
+      unsubGame?.()
       unsubUpdate?.()
     }
   }, [api])
@@ -340,9 +365,7 @@ export function App() {
         setBusy(false)
         setProgress(null)
         playSuccessSound()
-        setLastLaunchHint(
-          `เปิด Minecraft Launcher แล้ว — กด Play ที่โปรไฟล์ ${data.config.projectName}`
-        )
+        setLastLaunchHint('กำลังเปิดตัวเกม Minecraft...')
       }, 1500)
       return
     }
@@ -352,9 +375,8 @@ export function App() {
       const res = await api.syncAndPlay()
       if (res.status === 'launched') {
         playSuccessSound()
-        setLastLaunchHint(
-          `เปิด Minecraft Launcher แล้ว — กด Play ที่โปรไฟล์ ${data.config.projectName}`
-        )
+        setGameRunning(true)
+        setLastLaunchHint('กำลังเปิดตัวเกม Minecraft...')
         setData((prev) =>
           prev
             ? {
@@ -367,6 +389,12 @@ export function App() {
               }
             : prev
         )
+      } else if (res.status === 'account-required') {
+        setAccountPrompt(res.message)
+        setAccountModalOpen(true)
+      } else if (res.status === 'game-running') {
+        setGameRunning(true)
+        setLastLaunchHint(res.message)
       } else if (res.status === 'launcher-running') {
         setLauncherModalMsg(res.message)
         setLauncherModalOpen(true)
@@ -481,22 +509,23 @@ export function App() {
   }
 
   const handleSwitchAccount = () => {
+    setAccountPrompt('')
     setAccountModalOpen(true)
   }
 
-  const handleLinkUsername = async (username: string): Promise<LinkUsernameResult> => {
+  const handleSaveProfile = async (username: string): Promise<LinkUsernameResult> => {
     if (!api) {
       const clean = username.trim()
       if (!/^[A-Za-z0-9_]{3,16}$/.test(clean)) {
         return {
           ok: false,
-          error: 'ชื่อตัวละคร Minecraft ต้องยาว 3–16 ตัวอักษร (ใช้ได้เฉพาะ A-Z, 0-9 และ _)'
+          error: 'ชื่อตัวละครต้องยาว 3–16 ตัวอักษร (ใช้ได้เฉพาะ A-Z, 0-9 และ _)'
         }
       }
       const mockPlayer = {
         name: clean,
         uuid: '8667ba71-b85a-4004-af54-457a9734eed7',
-        source: 'manual' as const
+        source: 'offline' as const
       }
       setData((prev) =>
         prev
@@ -507,10 +536,11 @@ export function App() {
             }
           : prev
       )
+      setAccountPrompt('')
       return { ok: true, player: mockPlayer }
     }
 
-    const res = await api.linkMinecraftUsername(username)
+    const res = await api.setPlayerProfile(username)
     if (res.ok && res.player) {
       setData((prev) =>
         prev
@@ -521,6 +551,7 @@ export function App() {
             }
           : prev
       )
+      setAccountPrompt('')
     }
     return res
   }
@@ -549,31 +580,6 @@ export function App() {
           }
         : prev
     )
-  }
-
-  const handleOpenOfficialLauncher = async () => {
-    if (!api) {
-      return { launched: true }
-    }
-    return api.openOfficialLauncherOnly()
-  }
-
-  const handleRedetectOfficial = async () => {
-    if (!api) {
-      return { found: Boolean(data.player), player: data.player }
-    }
-    const res = await api.redetectOfficialAccount()
-    setData((prev) =>
-      prev
-        ? {
-            ...prev,
-            player: res.player,
-            launcherDetected: res.launcherDetected,
-            settings: res.found ? { ...prev.settings, manualPlayer: null } : prev.settings
-          }
-        : prev
-    )
-    return { found: res.found, player: res.player }
   }
 
   return (
@@ -621,6 +627,7 @@ export function App() {
                 serverStatus={data.serverStatus}
                 refreshing={refreshing}
                 busy={busy}
+                gameRunning={gameRunning}
                 lockedByMaintenance={lockedByMaintenance}
                 progress={progress}
                 lastLaunchHint={lastLaunchHint}
@@ -669,7 +676,6 @@ export function App() {
                 copy={copy}
                 onSaveSettings={handleSaveSettings}
                 onPickDirectory={async (title) => (api ? api.pickDirectory(title) : null)}
-                onPickFile={async (title) => (api ? api.pickFile(title) : null)}
                 onOpenGameFolder={() => void api?.openGameFolder()}
                 onRepair={(resetSeed) => void handleRepair(resetSeed)}
                 onCheckUpdate={() => void api?.checkForUpdate()}
@@ -684,15 +690,14 @@ export function App() {
       <AccountModal
         open={accountModalOpen}
         player={data.player}
-        launcherDetected={data.launcherDetected}
+        promptMessage={accountPrompt}
         copy={copy}
-        onLinkUsername={handleLinkUsername}
+        onSaveProfile={handleSaveProfile}
         onUnlinkManual={handleUnlinkManual}
-        onOpenOfficialLauncher={handleOpenOfficialLauncher}
-        onRedetectOfficial={handleRedetectOfficial}
-        onOpenSettings={() => setTab('settings')}
-        onOpenExternal={handleOpenExternal}
-        onClose={() => setAccountModalOpen(false)}
+        onClose={() => {
+          setAccountModalOpen(false)
+          setAccountPrompt('')
+        }}
       />
 
       <LauncherRunningModal

@@ -18,12 +18,13 @@ export const DEFAULT_LAUNCHER_SETTINGS: LauncherSettings = {
 
 export function sanitizeManualPlayer(raw: unknown): DetectedPlayer | null {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
-  const candidate = raw as { name?: unknown; uuid?: unknown }
+  const candidate = raw as { name?: unknown; uuid?: unknown; source?: unknown }
   if (typeof candidate.name !== 'string') return null
   const name = candidate.name.trim()
   if (!name) return null
   const uuid = typeof candidate.uuid === 'string' ? candidate.uuid.trim() : ''
-  return { name, uuid, source: 'manual' }
+  const source = candidate.source === 'offline' ? 'offline' : 'manual'
+  return { name, uuid, source }
 }
 
 export async function loadSettings(filePath: string): Promise<LauncherSettings> {

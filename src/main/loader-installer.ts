@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { createWriteStream } from 'node:fs'
 import fs from 'node:fs/promises'
 import os from 'node:os'
@@ -6,7 +7,7 @@ import path from 'node:path'
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { promisify } from 'node:util'
-import { Version, type ResolvedLibrary, type ResolvedVersion } from '@xmcl/core'
+import { MinecraftFolder, Version, type ResolvedLibrary, type ResolvedVersion } from '@xmcl/core'
 import {
   getFabricLoaderArtifact,
   getForgeVersionList,
@@ -84,6 +85,177 @@ export async function installLibrariesInBatches(
     const pct = Math.round(78 + (done / total) * 20)
     opts?.onProgress?.(`กำลังตรวจสอบไลบรารี (${done}/${total})...`, pct)
   }
+}
+
+export interface EnsureAssetsOptions {
+  concurrency?: number
+  maxAttempts?: number
+  fetchImpl?: typeof fetch
+  onProgress?: (message: string, percent?: number) => void
+  sleep?: (ms: number) => Promise<void>
+}
+
+function sha1Hex(buf: Buffer): string {
+  return createHash('sha1').update(buf).digest('hex').toLowerCase()
+}
+
+async function writeFileAtomic(dest: string, data: Buffer | string): Promise<void> {
+  await fs.mkdir(path.dirname(dest), { recursive: true })
+  const tmpPath = `${dest}.${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2)}.tmp`
+  await fs.writeFile(tmpPath, data)
+  await fs.rename(tmpPath, dest)
+}
+
+/**
+ * Ensures Minecraft vanilla assets exist using a throttled native fetch worker queue.
+ * Avoids @xmcl/installer's unthrottled 3,500-concurrent socket storm.
+ */
+export async function ensureMinecraftAssets(
+  resolved: ResolvedVersion,
+  opts?: EnsureAssetsOptions
+): Promise<{ total: number; downloaded: number; skipped: number }> {
+  const assetIndex = resolved.assetIndex
+  if (!assetIndex) {
+    return { total: 0, downloaded: 0, skipped: 0 }
+  }
+
+  const fetchImpl = opts?.fetchImpl ?? fetch
+  const concurrency = Math.max(1, opts?.concurrency ?? 12)
+  const maxAttempts = Math.max(1, opts?.maxAttempts ?? 4)
+  const folder = MinecraftFolder.from(resolved.minecraftDirectory)
+
+  const indexId = resolved.assets || assetIndex.id
+  const indexPath = folder.getAssetsIndex(indexId)
+
+  let indexRaw: string | null = null
+  try {
+    const existingBuf = await fs.readFile(indexPath)
+    if (!assetIndex.sha1 || sha1Hex(existingBuf) === assetIndex.sha1.toLowerCase()) {
+      indexRaw = existingBuf.toString('utf8')
+    }
+  } catch {
+    indexRaw = null
+  }
+
+  if (indexRaw === null) {
+    opts?.onProgress?.(`กำลังดาวน์โหลดดัชนีทรัพยากร (${indexId})...`, 2)
+    indexRaw = await retryAsync(
+      async () => {
+        const res = await fetchImpl(assetIndex.url, {
+          redirect: 'follow',
+          signal: AbortSignal.timeout(25_000)
+        })
+        if (!res.ok) {
+          throw new Error(`HTTP ${res.status} loading asset index`)
+        }
+        const buf = Buffer.from(await res.arrayBuffer())
+        if (assetIndex.sha1 && sha1Hex(buf) !== assetIndex.sha1.toLowerCase()) {
+          throw new Error('Asset index SHA-1 mismatch')
+        }
+        await writeFileAtomic(indexPath, buf)
+        return buf.toString('utf8')
+      },
+      maxAttempts,
+      800,
+      opts?.sleep
+    )
+  }
+
+  const parsed = JSON.parse(indexRaw) as {
+    objects?: Record<string, { hash?: string; size?: number }>
+  }
+  const uniqueMap = new Map<string, { hash: string; size: number }>()
+  for (const obj of Object.values(parsed.objects ?? {})) {
+    if (!obj || typeof obj.hash !== 'string') continue
+    const hash = obj.hash.trim().toLowerCase()
+    if (hash.length < 4) continue
+    if (!uniqueMap.has(hash)) {
+      uniqueMap.set(hash, {
+        hash,
+        size: typeof obj.size === 'number' && obj.size >= 0 ? obj.size : -1
+      })
+    }
+  }
+
+  const allEntries = Array.from(uniqueMap.values())
+  const total = allEntries.length
+  const missing: Array<{ hash: string; size: number; dest: string }> = []
+  let skipped = 0
+
+  for (const entry of allEntries) {
+    const dest = folder.getAsset(entry.hash)
+    try {
+      const stat = await fs.stat(dest)
+      if (entry.size < 0 || stat.size === entry.size) {
+        skipped += 1
+        continue
+      }
+    } catch {
+      // Missing locally
+    }
+    missing.push({ ...entry, dest })
+  }
+
+  if (missing.length === 0) {
+    opts?.onProgress?.('ตรวจสอบไฟล์เสียงและทรัพยากรครบแล้ว', 100)
+    return { total, downloaded: 0, skipped }
+  }
+
+  let cursor = 0
+  let downloaded = 0
+  let firstError: unknown = null
+
+  const worker = async () => {
+    while (true) {
+      if (firstError !== null) return
+      const idx = cursor
+      cursor += 1
+      if (idx >= missing.length) return
+
+      const item = missing[idx]
+      const prefix = item.hash.slice(0, 2)
+      const url = `https://resources.download.minecraft.net/${prefix}/${item.hash}`
+
+      try {
+        await retryAsync(
+          async () => {
+            const res = await fetchImpl(url, {
+              redirect: 'follow',
+              signal: AbortSignal.timeout(25_000)
+            })
+            if (!res.ok) {
+              throw new Error(`HTTP ${res.status} for asset ${item.hash}`)
+            }
+            const buf = Buffer.from(await res.arrayBuffer())
+            if (sha1Hex(buf) !== item.hash) {
+              throw new Error(`SHA-1 mismatch for asset ${item.hash}`)
+            }
+            await writeFileAtomic(item.dest, buf)
+          },
+          maxAttempts,
+          800,
+          opts?.sleep
+        )
+        downloaded += 1
+        if (downloaded % 10 === 0 || downloaded === missing.length) {
+          const pct = Math.round((downloaded / missing.length) * 100)
+          opts?.onProgress?.(`กำลังโหลดทรัพยากรเกม (${downloaded}/${missing.length})...`, pct)
+        }
+      } catch (err) {
+        if (firstError === null) firstError = err
+        return
+      }
+    }
+  }
+
+  const workerCount = Math.min(concurrency, missing.length)
+  await Promise.all(Array.from({ length: workerCount }, () => worker()))
+
+  if (firstError !== null) {
+    throw firstError
+  }
+
+  return { total, downloaded, skipped }
 }
 
 export interface EnsureLoaderOptions {
