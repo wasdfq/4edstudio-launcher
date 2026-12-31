@@ -55,6 +55,26 @@ const defaultDeps: SyncDependencies = {
   saveSettings
 }
 
+export function formatSyncErrorMessage(err: unknown): string {
+  const raw = (err instanceof Error ? err.message : String(err ?? '')).trim()
+  if (!raw) {
+    return 'เกิดข้อผิดพลาดที่ไม่คาดคิด'
+  }
+  if (
+    /DownloadAggregateError|Errors during install|ECONNRESET|ETIMEDOUT|ENOTFOUND|HeadersTimeoutError|BodyTimeoutError|ConnectTimeoutError|SocketError|fetch failed/i.test(
+      raw
+    )
+  ) {
+    return 'ดาวน์โหลดไฟล์เกมไม่สำเร็จ (การเชื่อมต่อเซิร์ฟเวอร์ Mojang/เครือข่ายขัดข้องชั่วคราว) กรุณาตรวจสอบอินเทอร์เน็ตแล้วกด Sync & Play อีกครั้ง'
+  }
+  const withoutStack = raw.replace(/\s+at\s+\S+.*$/s, '').trim()
+  const firstLine = withoutStack.split(/\r?\n/)[0]?.trim() || withoutStack
+  if (firstLine.length > 220) {
+    return `${firstLine.slice(0, 219)}…`
+  }
+  return firstLine
+}
+
 export function isPlayerAllowedDuringMaintenance(
   config: RemoteConfig,
   player: DetectedPlayer | null,
@@ -116,7 +136,7 @@ export async function runSyncPipeline(opts: RunSyncOptions): Promise<SyncResult>
     try {
       manifest = await deps.loadPackManifest(config.manifestUrl)
     } catch (err) {
-      const msg = (err as Error).message
+      const msg = formatSyncErrorMessage(err)
       emit({ stage: 'error', percent: 0, message: msg })
       return { status: 'error', message: msg }
     }
@@ -295,7 +315,7 @@ export async function runSyncPipeline(opts: RunSyncOptions): Promise<SyncResult>
       launchMethod: openRes.method
     }
   } catch (err) {
-    const msg = (err as Error).message || 'เกิดข้อผิดพลาดที่ไม่คาดคิด'
+    const msg = formatSyncErrorMessage(err)
     emit({ stage: 'error', percent: 0, message: msg })
     return { status: 'error', message: msg }
   }

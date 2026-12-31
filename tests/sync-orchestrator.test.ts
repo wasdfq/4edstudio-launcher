@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { loadRemoteConfig } from '../src/main/config-service'
 import { DEFAULT_LAUNCHER_SETTINGS } from '../src/main/settings-store'
 import {
+  formatSyncErrorMessage,
   isPlayerAllowedDuringMaintenance,
   runSyncPipeline,
   type SyncDependencies
@@ -180,5 +181,22 @@ describe('sync-orchestrator', () => {
     expect(res.fromCache).toBe(true)
     expect(res.config.projectName).toBe('Project 4Edstudio')
     expect(res.warning).toBeTruthy()
+  })
+
+  it('formats DownloadAggregateError stack dumps cleanly while preserving normal Thai messages', () => {
+    const rawDump =
+      "Errors during install Minecraft fabric-loader-0.16.9-1.20.1's assets at C:\\Users\\phitt\\AppData\\Roaming\\.minecraft: " +
+      'DownloadAggregateError: Multiple errors occurred during download process\n' +
+      '    at download (C:\\app.asar\\node_modules\\@xmcl\\file-transfer\\dist\\index.js:651:11)\n' +
+      '    at async InstallAssetTask.runTask (C:\\app.asar\\node_modules\\@xmcl\\task\\dist\\index.js:252:24)'
+
+    expect(formatSyncErrorMessage(new Error(rawDump))).toBe(
+      'ดาวน์โหลดไฟล์เกมไม่สำเร็จ (การเชื่อมต่อเซิร์ฟเวอร์ Mojang/เครือข่ายขัดข้องชั่วคราว) กรุณาตรวจสอบอินเทอร์เน็ตแล้วกด Sync & Play อีกครั้ง'
+    )
+
+    expect(formatSyncErrorMessage(new Error('เซิร์ฟเวอร์กำลังปิดปรับปรุงชั่วคราว'))).toBe(
+      'เซิร์ฟเวอร์กำลังปิดปรับปรุงชั่วคราว'
+    )
+    expect(formatSyncErrorMessage(new Error('a'.repeat(300))).length).toBe(220)
   })
 })

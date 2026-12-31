@@ -6,20 +6,85 @@ import path from 'node:path'
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { promisify } from 'node:util'
-import { Version } from '@xmcl/core'
+import { Version, type ResolvedLibrary, type ResolvedVersion } from '@xmcl/core'
 import {
   getFabricLoaderArtifact,
   getForgeVersionList,
   getLoaderArtifactListFor,
   getVersionList,
-  install,
-  installDependencies,
   installFabric,
-  installForge
+  installForge,
+  installResolvedLibraries,
+  installVersion
 } from '@xmcl/installer'
 import type { RuntimeConfig } from '../shared/types'
 
 const execFileAsync = promisify(execFile)
+
+const defaultSleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
+
+export async function retryAsync<T>(
+  fn: () => Promise<T>,
+  maxAttempts = 3,
+  baseDelayMs = 1200,
+  sleepFn: (ms: number) => Promise<void> = defaultSleep
+): Promise<T> {
+  const attempts = Math.max(1, maxAttempts)
+  let lastError: unknown
+  for (let attempt = 1; attempt <= attempts; attempt += 1) {
+    try {
+      return await fn()
+    } catch (err) {
+      lastError = err
+      if (attempt < attempts) {
+        await sleepFn(baseDelayMs * attempt)
+      }
+    }
+  }
+  throw lastError
+}
+
+export interface InstallLibrariesBatchOptions {
+  batchSize?: number
+  maxAttempts?: number
+  onProgress?: (message: string, percent?: number) => void
+  installBatch?: (libs: ResolvedLibrary[], mcDir: string) => Promise<void>
+  sleep?: (ms: number) => Promise<void>
+}
+
+/**
+ * Installs resolved Minecraft/loader libraries in small sequential batches with retries.
+ * Vanilla assets (~3,500 files) are intentionally left to the Official Minecraft Launcher
+ * on Play, avoiding @xmcl/installer's unthrottled asset download storm (DownloadAggregateError).
+ */
+export async function installLibrariesInBatches(
+  resolved: Pick<ResolvedVersion, 'libraries' | 'minecraftDirectory'>,
+  opts?: InstallLibrariesBatchOptions
+): Promise<void> {
+  const batchSize = Math.max(1, opts?.batchSize ?? 6)
+  const maxAttempts = Math.max(1, opts?.maxAttempts ?? 3)
+  const installBatch =
+    opts?.installBatch ?? ((libs, mcDir) => installResolvedLibraries(libs, mcDir))
+  const total = resolved.libraries.length
+
+  if (total === 0) {
+    opts?.onProgress?.('ตรวจสอบไลบรารีเรียบร้อย', 98)
+    return
+  }
+
+  for (let i = 0; i < total; i += batchSize) {
+    const slice = resolved.libraries.slice(i, i + batchSize)
+    await retryAsync(
+      () => installBatch(slice, resolved.minecraftDirectory),
+      maxAttempts,
+      1200,
+      opts?.sleep
+    )
+    const done = Math.min(i + slice.length, total)
+    const pct = Math.round(78 + (done / total) * 20)
+    opts?.onProgress?.(`กำลังตรวจสอบไลบรารี (${done}/${total})...`, pct)
+  }
+}
 
 export interface EnsureLoaderOptions {
   minecraftDir: string
@@ -58,14 +123,14 @@ async function ensureVanillaBase(
   }
 
   onProgress?.(`กำลังค้นหา Minecraft ${mcVersion}...`, 15)
-  const list = await getVersionList()
+  const list = await retryAsync(() => getVersionList(), 2)
   const meta = list.versions.find((v) => v.id === mcVersion)
   if (!meta) {
     throw new Error(`ไม่พบ Minecraft เวอร์ชัน ${mcVersion} บนเซิร์ฟเวอร์ Mojang`)
   }
 
   onProgress?.(`กำลังดาวน์โหลดและติดตั้ง Minecraft ${mcVersion}...`, 25)
-  await install(meta, minecraftDir, { side: 'client' })
+  await retryAsync(() => installVersion(meta, minecraftDir, { side: 'client' }), 3)
   onProgress?.(`ติดตั้ง Minecraft ${mcVersion} เรียบร้อย`, 55)
 }
 
@@ -148,8 +213,8 @@ export async function ensureMinecraftLoader(
   if (modLoader === 'vanilla') {
     versionId = minecraftVersion
     const resolved = await Version.parse(minecraftDir, versionId)
-    onProgress?.(`กำลังตรวจสอบไฟล์เกม Minecraft ${minecraftVersion}...`, 80)
-    await installDependencies(resolved)
+    onProgress?.(`กำลังตรวจสอบไลบรารี Minecraft ${minecraftVersion}...`, 78)
+    await installLibrariesInBatches(resolved, { onProgress })
   } else if (modLoader === 'fabric') {
     const resolvedLoaderVer = await resolveFabricLoaderVersion(minecraftVersion, loaderVersion)
     const expectedId = `fabric-loader-${resolvedLoaderVer}-${minecraftVersion}`
@@ -159,16 +224,19 @@ export async function ensureMinecraftLoader(
       onProgress?.(`พบ Fabric ${resolvedLoaderVer} พร้อมใช้งาน`, 70)
     } else {
       onProgress?.(`กำลังติดตั้ง Fabric Loader ${resolvedLoaderVer}...`, 65)
-      const artifact = await getFabricLoaderArtifact(minecraftVersion, resolvedLoaderVer)
+      const artifact = await retryAsync(
+        () => getFabricLoaderArtifact(minecraftVersion, resolvedLoaderVer),
+        2
+      )
       versionId = await installFabric(artifact, minecraftDir, {
         side: 'client',
         versionId: expectedId
       })
     }
 
-    onProgress?.(`กำลังตรวจสอบไลบรารีของ Fabric...`, 85)
+    onProgress?.(`กำลังตรวจสอบไลบรารีของ Fabric...`, 78)
     const resolved = await Version.parse(minecraftDir, versionId)
-    await installDependencies(resolved)
+    await installLibrariesInBatches(resolved, { onProgress })
   } else if (modLoader === 'forge') {
     const resolvedForgeVer = await resolveForgeVersion(minecraftVersion, loaderVersion)
     const expectedId = `${minecraftVersion}-forge-${resolvedForgeVer}`
@@ -177,16 +245,20 @@ export async function ensureMinecraftLoader(
       onProgress?.(`พบ Forge ${resolvedForgeVer} พร้อมใช้งาน`, 70)
     } else {
       onProgress?.(`กำลังติดตั้ง Forge ${resolvedForgeVer}...`, 65)
-      versionId = await installForge(
-        { mcversion: minecraftVersion, version: resolvedForgeVer },
-        minecraftDir,
-        { side: 'client', java: javaExec }
+      versionId = await retryAsync(
+        () =>
+          installForge(
+            { mcversion: minecraftVersion, version: resolvedForgeVer },
+            minecraftDir,
+            { side: 'client', java: javaExec }
+          ),
+        2
       )
     }
 
-    onProgress?.(`กำลังตรวจสอบไลบรารีของ Forge...`, 85)
+    onProgress?.(`กำลังตรวจสอบไลบรารีของ Forge...`, 78)
     const resolved = await Version.parse(minecraftDir, versionId)
-    await installDependencies(resolved)
+    await installLibrariesInBatches(resolved, { onProgress })
   } else if (modLoader === 'neoforge') {
     const ver = loaderVersion.trim()
     if (!ver) {
@@ -200,9 +272,9 @@ export async function ensureMinecraftLoader(
       versionId = await installNeoForgeOfficial(minecraftDir, ver, javaExec, onProgress)
     }
 
-    onProgress?.(`กำลังตรวจสอบไลบรารีของ NeoForge...`, 85)
+    onProgress?.(`กำลังตรวจสอบไลบรารีของ NeoForge...`, 78)
     const resolved = await Version.parse(minecraftDir, versionId)
-    await installDependencies(resolved)
+    await installLibrariesInBatches(resolved, { onProgress })
   } else {
     throw new Error(`ไม่รองรับตัวรันมอด: ${String(modLoader)}`)
   }

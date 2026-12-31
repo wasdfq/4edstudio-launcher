@@ -301,7 +301,9 @@ export function HeroStage({
           {/* Concise live state line */}
           <div className="min-h-[20px]">
             {lastError ? (
-              <p className="ink-err text-xs">{lastError}</p>
+              <p className="ink-err line-clamp-3 break-words text-xs" title={lastError}>
+                {lastError}
+              </p>
             ) : lastLaunchHint ? (
               <p className="ink-accent text-xs">{lastLaunchHint}</p>
             ) : busy && progress?.detail ? (
