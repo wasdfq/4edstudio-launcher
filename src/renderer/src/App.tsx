@@ -242,10 +242,34 @@ export function App() {
       setModsLoading(true)
       if (!api) {
         setMods([
-          { fileName: 'fabric-api-0.92.2+1.20.1.jar', sizeBytes: 2140000, modifiedAt: '' },
-          { fileName: 'sodium-fabric-0.5.11+mc1.20.1.jar', sizeBytes: 1290000, modifiedAt: '' },
-          { fileName: 'voicechat-fabric-1.20.1-2.5.24.jar', sizeBytes: 5400000, modifiedAt: '' },
-          { fileName: 'figura-0.1.5+1.20.1-fabric.jar', sizeBytes: 3120000, modifiedAt: '' }
+          {
+            fileName: 'fabric-api-0.92.6+1.20.1.jar',
+            displayName: 'Fabric API',
+            version: '0.92.6+1.20.1',
+            sizeBytes: 2107873,
+            modifiedAt: ''
+          },
+          {
+            fileName: 'fancymenu_fabric_3.11.2_MC_1.20.1.jar',
+            displayName: 'FancyMenu',
+            version: '3.11.2',
+            sizeBytes: 38546684,
+            modifiedAt: ''
+          },
+          {
+            fileName: 'konkrete_fabric_1.8.1_MC_1.20.1.jar',
+            displayName: 'Konkrete',
+            version: '1.8.1',
+            sizeBytes: 892067,
+            modifiedAt: ''
+          },
+          {
+            fileName: 'melody_fabric_1.0.4_MC_1.20.1-1.20.4.jar',
+            displayName: 'Melody',
+            version: '1.0.3',
+            sizeBytes: 39696,
+            modifiedAt: ''
+          }
         ])
         setModsLoading(false)
         return

@@ -204,6 +204,9 @@ export interface InstalledModInfo {
   fileName: string
   sizeBytes: number
   modifiedAt: string
+  displayName?: string
+  version?: string
+  iconDataUrl?: string
 }
 
 export interface ScreenshotInfo {
