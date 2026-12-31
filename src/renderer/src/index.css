@@ -15,7 +15,25 @@
     line-height: 1.5;
   }
 
-  ::selection {
+  *,
+  *::before,
+  *::after {
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  img {
+    -webkit-user-drag: none;
+  }
+
+  input,
+  textarea {
+    user-select: text;
+    -webkit-user-select: text;
+  }
+
+  input::selection,
+  textarea::selection {
     background-color: var(--accent);
     color: var(--accent-ink);
   }
