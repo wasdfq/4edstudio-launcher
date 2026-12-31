@@ -1,19 +1,94 @@
-import type { ChildProcess } from 'node:child_process'
+import { execFile, type ChildProcess } from 'node:child_process'
+import fs from 'node:fs/promises'
+import path from 'node:path'
+import { promisify } from 'node:util'
 import {
   LaunchPrecheck,
+  MinecraftFolder,
   Version,
   createMinecraftProcessWatcher,
   launch,
-  type LaunchOption
+  type LaunchOption,
+  type ResolvedVersion
 } from '@xmcl/core'
 import type { DetectedPlayer, GameProcessEvent } from '../shared/types'
 import { offlineUuidForName } from './profile-patcher'
+
+const execFileAsync = promisify(execFile)
 
 export function parseJvmArgs(raw: string): string[] {
   return raw
     .split(/\s+/)
     .map((token) => token.trim())
     .filter((token) => token.length > 0)
+}
+
+export function isNativeForCurrentArch(libName: string, arch: string = process.arch): boolean {
+  const lower = libName.toLowerCase()
+  const isArm64 = lower.includes('arm64') || lower.includes('aarch64')
+  const isX86 = lower.includes('-x86') && !lower.includes('x86_64')
+  if (arch === 'arm64') {
+    if (isX86) return false
+    return true
+  }
+  // x64 default: skip arm64/aarch64 and 32-bit x86 natives so x64 dlls are never overwritten
+  if (isArm64 || isX86) return false
+  return true
+}
+
+/**
+ * Extracts only current-arch native libraries sequentially using built-in `tar -xf`,
+ * working around @xmcl/core's LaunchPrecheck.checkNatives hanging/truncating lwjgl.dll on Windows.
+ */
+export async function extractPlatformNatives(
+  resourceDir: string,
+  version: ResolvedVersion,
+  nativeRoot: string,
+  arch: string = process.arch
+): Promise<void> {
+  const folder = MinecraftFolder.from(resourceDir)
+  const natives = version.libraries.filter(
+    (lib) => lib.isNative && isNativeForCurrentArch(lib.name, arch)
+  )
+  const markerPath = path.join(nativeRoot, '.4ed-natives-ready.json')
+
+  try {
+    const marker = JSON.parse(await fs.readFile(markerPath, 'utf8')) as {
+      versionId?: string
+      arch?: string
+      count?: number
+    }
+    if (
+      marker.versionId === version.id &&
+      marker.arch === arch &&
+      marker.count === natives.length
+    ) {
+      return
+    }
+  } catch {
+    // Re-extract cleanly
+  }
+
+  await fs.rm(nativeRoot, { recursive: true, force: true })
+  await fs.mkdir(nativeRoot, { recursive: true })
+
+  for (const lib of natives) {
+    const relPath = lib.download?.path
+    if (!relPath) continue
+    const jarPath = folder.getLibraryByPath(relPath)
+    try {
+      await fs.access(jarPath)
+    } catch {
+      continue
+    }
+    await execFileAsync('tar', ['-xf', jarPath, '-C', nativeRoot], { windowsHide: true })
+  }
+
+  await fs.writeFile(
+    markerPath,
+    JSON.stringify({ versionId: version.id, arch, count: natives.length }, null, 2),
+    'utf8'
+  )
 }
 
 export interface DirectLaunchOptions {
@@ -41,6 +116,10 @@ export class DirectGameLauncher {
     }
 
     const resolved = await Version.parse(opts.minecraftDir, opts.versionId)
+    const folder = MinecraftFolder.from(opts.minecraftDir)
+    const nativeRoot = folder.getNativesRoot(resolved.id)
+    await extractPlatformNatives(opts.minecraftDir, resolved, nativeRoot)
+
     const playerUuid = (opts.player.uuid?.trim() || offlineUuidForName(opts.player.name)).replace(
       /-/g,
       ''
@@ -61,7 +140,8 @@ export class DirectGameLauncher {
       userType: 'legacy',
       launcherName: opts.launcherName,
       launcherBrand: opts.launcherVersion,
-      prechecks: [LaunchPrecheck.checkNatives, LaunchPrecheck.linkAssets],
+      nativeRoot,
+      prechecks: [LaunchPrecheck.linkAssets],
       extraExecOption: {
         windowsHide: true
       }
