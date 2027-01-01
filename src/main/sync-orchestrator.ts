@@ -12,6 +12,14 @@ import type {
 } from '../shared/types'
 import { loadPackManifest, loadRemoteConfig } from './config-service'
 import type { DirectLaunchOptions } from './direct-launcher'
+import {
+  canUseFastBoot,
+  clearFastBootCache,
+  computeManifestFingerprint,
+  computeRuntimeKey,
+  computeServerKey,
+  writeFastBootCache
+} from './fast-boot'
 import { ensureJavaRuntime } from './java-manager'
 import { ensureMinecraftAssets, ensureMinecraftLoader } from './loader-installer'
 import { syncPackFiles } from './mod-sync'
@@ -32,6 +40,9 @@ export interface SyncDependencies {
   parseVersion: typeof Version.parse
   syncPackFiles: typeof syncPackFiles
   upsertPinnedServer: typeof upsertPinnedServer
+  canUseFastBoot: typeof canUseFastBoot
+  writeFastBootCache: typeof writeFastBootCache
+  clearFastBootCache: typeof clearFastBootCache
   isGameRunning: () => boolean
   launchDirectGame: (opts: Omit<DirectLaunchOptions, 'onStateChange'>) => Promise<{ pid: number }>
   detectActivePlayerName: typeof detectActivePlayerName
@@ -48,6 +59,9 @@ const defaultDeps: SyncDependencies = {
   parseVersion: Version.parse,
   syncPackFiles,
   upsertPinnedServer,
+  canUseFastBoot,
+  writeFastBootCache,
+  clearFastBootCache,
   isGameRunning: () => false,
   launchDirectGame: async () => {
     throw new Error('Direct game launcher is not configured')
@@ -174,75 +188,108 @@ export async function runSyncPipeline(opts: RunSyncOptions): Promise<SyncResult>
       }
     })
 
-    // Stage: Vanilla + Mod Loader + Batched Libraries
+    // Stage: Fast-Boot check (instant skip when runtime, manifest, and files already match)
     let versionId = settings.lastInstalledVersionId
-    if (!repair) {
-      emit({
-        stage: 'loader',
-        percent: 30,
-        message: `กำลังตรวจสอบ Minecraft ${config.runtime.minecraftVersion} (${config.runtime.modLoader})...`
-      })
-      const installed = await deps.ensureMinecraftLoader({
-        minecraftDir: paths.minecraftDir,
-        runtime: config.runtime,
-        javaExec: javaRuntime.javaExec,
-        onProgress: (message, pct = 50) => {
-          emit({
-            stage: 'loader',
-            percent: Math.round(30 + (pct / 100) * 20),
-            message
-          })
-        }
-      })
-      versionId = installed.versionId
+    let usedFastBoot = false
+    let serverReady = false
+    let syncRes = {
+      downloaded: [] as string[],
+      skipped: [] as string[],
+      deleted: [] as string[]
+    }
 
-      // Stage: Throttled Vanilla Assets (fast skip when cached)
-      emit({
-        stage: 'assets',
-        percent: 52,
-        message: 'กำลังตรวจสอบไฟล์เสียงและทรัพยากรเกม...'
+    if (!repair) {
+      const fastBootCheck = await deps.canUseFastBoot({
+        cacheFile: paths.fastBootCacheFile,
+        gameDir: paths.gameDir,
+        minecraftDir: paths.minecraftDir,
+        javaExec: javaRuntime.javaExec,
+        runtime: config.runtime,
+        manifest,
+        server: config.server
       })
-      const resolved = await deps.parseVersion(paths.minecraftDir, versionId)
-      await deps.ensureMinecraftAssets(resolved, {
-        onProgress: (message, pct = 50) => {
+      if (fastBootCheck.hit) {
+        usedFastBoot = true
+        versionId = fastBootCheck.versionId
+        serverReady = fastBootCheck.serverReady
+        emit({
+          stage: 'mods',
+          percent: 88,
+          message: 'Fast-Boot: ไฟล์เกมพร้อมแล้ว กำลังเปิดเกมทันที...'
+        })
+      }
+    }
+
+    if (!usedFastBoot) {
+      // Stage: Vanilla + Mod Loader + Batched Libraries
+      if (!repair) {
+        emit({
+          stage: 'loader',
+          percent: 30,
+          message: `กำลังตรวจสอบ Minecraft ${config.runtime.minecraftVersion} (${config.runtime.modLoader})...`
+        })
+        const installed = await deps.ensureMinecraftLoader({
+          minecraftDir: paths.minecraftDir,
+          runtime: config.runtime,
+          javaExec: javaRuntime.javaExec,
+          onProgress: (message, pct = 50) => {
+            emit({
+              stage: 'loader',
+              percent: Math.round(30 + (pct / 100) * 20),
+              message
+            })
+          }
+        })
+        versionId = installed.versionId
+
+        // Stage: Throttled Vanilla Assets (fast skip when cached)
+        emit({
+          stage: 'assets',
+          percent: 52,
+          message: 'กำลังตรวจสอบไฟล์เสียงและทรัพยากรเกม...'
+        })
+        const resolved = await deps.parseVersion(paths.minecraftDir, versionId)
+        await deps.ensureMinecraftAssets(resolved, {
+          onProgress: (message, pct = 50) => {
+            emit({
+              stage: 'assets',
+              percent: Math.round(52 + (pct / 100) * 16),
+              message
+            })
+          }
+        })
+      }
+
+      // Stage: Mod & Config Sync
+      emit({
+        stage: 'mods',
+        percent: 70,
+        message: repair
+          ? `กำลังซ่อมแซมไฟล์มอดแพ็ก v${manifest.packVersion}...`
+          : `กำลังซิงก์มอดแพ็ก v${manifest.packVersion}...`
+      })
+      syncRes = await deps.syncPackFiles({
+        gameDir: paths.gameDir,
+        manifest,
+        repair,
+        resetSeedConfigs,
+        onProgress: (p) => {
+          const ratio = p.total > 0 ? p.current / p.total : 1
           emit({
-            stage: 'assets',
-            percent: Math.round(52 + (pct / 100) * 16),
-            message
+            stage: 'mods',
+            percent: Math.round(70 + ratio * 18),
+            message: `กำลังโหลดมอด ${p.current}/${p.total}`,
+            detail: p.file,
+            filesDone: p.current,
+            filesTotal: p.total,
+            speedBytesPerSec: p.speedBytesPerSec
           })
         }
       })
     }
 
-    // Stage: Mod & Config Sync
-    emit({
-      stage: 'mods',
-      percent: 70,
-      message: repair
-        ? `กำลังซ่อมแซมไฟล์มอดแพ็ก v${manifest.packVersion}...`
-        : `กำลังซิงก์มอดแพ็ก v${manifest.packVersion}...`
-    })
-    const syncRes = await deps.syncPackFiles({
-      gameDir: paths.gameDir,
-      manifest,
-      repair,
-      resetSeedConfigs,
-      onProgress: (p) => {
-        const ratio = p.total > 0 ? p.current / p.total : 1
-        emit({
-          stage: 'mods',
-          percent: Math.round(70 + ratio * 18),
-          message: `กำลังโหลดมอด ${p.current}/${p.total}`,
-          detail: p.file,
-          filesDone: p.current,
-          filesTotal: p.total,
-          speedBytesPerSec: p.speedBytesPerSec
-        })
-      }
-    })
-
     // Stage: Pin server in servers.dat
-    if (config.server.pinToServerList) {
+    if (config.server.pinToServerList && (!usedFastBoot || !serverReady)) {
       emit({
         stage: 'servers',
         percent: 90,
@@ -256,6 +303,7 @@ export async function runSyncPipeline(opts: RunSyncOptions): Promise<SyncResult>
     }
 
     if (repair) {
+      await deps.clearFastBootCache(paths.fastBootCacheFile)
       await deps.saveSettings(initialPaths.settingsFile, {
         ...settings,
         lastPackVersion: manifest.packVersion
@@ -293,17 +341,39 @@ export async function runSyncPipeline(opts: RunSyncOptions): Promise<SyncResult>
       message: `กำลังเปิดตัวเกม Minecraft (${ramGb} GB RAM)...`
     })
 
-    await deps.launchDirectGame({
-      versionId,
-      gameDir: paths.gameDir,
-      minecraftDir: paths.minecraftDir,
-      javaExec: javaRuntime.javaExec,
-      jvmArgs: resolvedJavaArgs,
-      player: player!,
-      launcherName: config.projectName,
-      launcherVersion: opts.appVersion || '1.0.0',
-      closeOnLaunch: settings.closeOnLaunch
-    })
+    try {
+      await deps.launchDirectGame({
+        versionId,
+        gameDir: paths.gameDir,
+        minecraftDir: paths.minecraftDir,
+        javaExec: javaRuntime.javaExec,
+        jvmArgs: resolvedJavaArgs,
+        player: player!,
+        launcherName: config.projectName,
+        launcherVersion: opts.appVersion || '1.0.0',
+        closeOnLaunch: settings.closeOnLaunch
+      })
+    } catch (err) {
+      if (usedFastBoot) {
+        await deps.clearFastBootCache(paths.fastBootCacheFile)
+      }
+      throw err
+    }
+
+    if (!usedFastBoot || (config.server.pinToServerList && !serverReady)) {
+      await deps
+        .writeFastBootCache(paths.fastBootCacheFile, {
+          runtimeKey: computeRuntimeKey(config.runtime),
+          manifestFingerprint: computeManifestFingerprint(manifest),
+          packVersion: manifest.packVersion,
+          versionId,
+          minecraftDir: paths.minecraftDir,
+          gameDir: paths.gameDir,
+          javaExec: javaRuntime.javaExec,
+          serverKey: computeServerKey(config.server)
+        })
+        .catch(() => undefined)
+    }
 
     emit({
       stage: 'done',
@@ -317,7 +387,8 @@ export async function runSyncPipeline(opts: RunSyncOptions): Promise<SyncResult>
       packVersion: manifest.packVersion,
       downloadedCount: syncRes.downloaded.length,
       deletedCount: syncRes.deleted.length,
-      launchMethod: 'direct'
+      launchMethod: 'direct',
+      fastBoot: usedFastBoot
     }
   } catch (err) {
     const msg = formatSyncErrorMessage(err)

@@ -203,4 +203,83 @@ describe('sync-orchestrator', () => {
     )
     expect(formatSyncErrorMessage(new Error('a'.repeat(300))).length).toBe(220)
   })
+
+  it('skips loader, assets, mods, and servers on Fast-Boot hit and returns fastBoot: true', async () => {
+    const dir = await makeTempDir()
+    const order: string[] = []
+    let wroteCache = false
+
+    const res = await runSyncPipeline({
+      userDataDir: dir,
+      remoteConfigUrl: 'https://raw.githubusercontent.com/4Ed/pack/main/config.json',
+      appVersion: '1.0.0',
+      deps: makeFakeDeps(order, {
+        canUseFastBoot: async () => {
+          order.push('fastboot-check')
+          return { hit: true, versionId: 'fabric-loader-0.16.9-1.20.1', serverReady: true }
+        },
+        writeFastBootCache: async () => {
+          wroteCache = true
+        }
+      })
+    })
+
+    expect(res).toMatchObject({ status: 'launched', launchMethod: 'direct', fastBoot: true })
+    expect(order).toEqual(['config', 'manifest', 'java', 'fastboot-check', 'launch'])
+    expect(wroteCache).toBe(false)
+  })
+
+  it('bypasses Fast-Boot on repair: true and clears the cache', async () => {
+    const dir = await makeTempDir()
+    const order: string[] = []
+    let checkedFastBoot = false
+    let clearedCache = false
+
+    const res = await runSyncPipeline({
+      userDataDir: dir,
+      remoteConfigUrl: 'https://raw.githubusercontent.com/4Ed/pack/main/config.json',
+      repair: true,
+      deps: makeFakeDeps(order, {
+        canUseFastBoot: async () => {
+          checkedFastBoot = true
+          return { hit: true, versionId: 'fabric-loader-0.16.9-1.20.1', serverReady: true }
+        },
+        clearFastBootCache: async () => {
+          clearedCache = true
+        }
+      })
+    })
+
+    expect(res.status).toBe('repaired')
+    expect(checkedFastBoot).toBe(false)
+    expect(clearedCache).toBe(true)
+    expect(order).toContain('mods')
+  })
+
+  it('clears Fast-Boot cache when launchDirectGame throws on a Fast-Boot hit', async () => {
+    const dir = await makeTempDir()
+    const order: string[] = []
+    let clearedCache = false
+
+    const res = await runSyncPipeline({
+      userDataDir: dir,
+      remoteConfigUrl: 'https://raw.githubusercontent.com/4Ed/pack/main/config.json',
+      deps: makeFakeDeps(order, {
+        canUseFastBoot: async () => ({
+          hit: true,
+          versionId: 'fabric-loader-0.16.9-1.20.1',
+          serverReady: true
+        }),
+        launchDirectGame: async () => {
+          throw new Error('Failed to spawn java')
+        },
+        clearFastBootCache: async () => {
+          clearedCache = true
+        }
+      })
+    })
+
+    expect(res.status).toBe('error')
+    expect(clearedCache).toBe(true)
+  })
 })

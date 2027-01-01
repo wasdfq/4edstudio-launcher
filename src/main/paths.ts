@@ -6,6 +6,7 @@ export interface LauncherPaths {
   runtimesDir: string
   cacheDir: string
   configCacheFile: string
+  fastBootCacheFile: string
   settingsFile: string
   minecraftDir: string
   profilesJsonPath: string
@@ -37,6 +38,7 @@ export function getLauncherPaths(
     runtimesDir: path.join(userDataDir, 'runtimes'),
     cacheDir: path.join(userDataDir, 'cache'),
     configCacheFile: path.join(userDataDir, 'cache', 'remote-config.json'),
+    fastBootCacheFile: path.join(userDataDir, 'cache', 'fastboot-cache.json'),
     settingsFile: path.join(userDataDir, 'launcher-settings.json'),
     minecraftDir,
     profilesJsonPath: path.join(minecraftDir, 'launcher_profiles.json'),

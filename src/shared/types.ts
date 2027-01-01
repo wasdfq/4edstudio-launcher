@@ -172,6 +172,7 @@ export type SyncResult =
       downloadedCount: number
       deletedCount: number
       launchMethod: string
+      fastBoot?: boolean
     }
   | {
       status: 'repaired'
