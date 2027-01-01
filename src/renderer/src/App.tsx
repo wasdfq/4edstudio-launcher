@@ -743,6 +743,7 @@ export function App() {
           <StartupSplash
             ready={Boolean(data)}
             projectName={data?.config.projectName}
+            appVersion={data?.appVersion}
             onComplete={handleSplashComplete}
           />
         )}
