@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from 'motion/react'
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type {
   BootstrapPayload,
   CrashReportBundle,
@@ -19,6 +19,7 @@ import { LauncherRunningModal } from './components/LauncherRunningModal'
 import { ModsView } from './components/ModsView'
 import { ScreenshotsView } from './components/ScreenshotsView'
 import { SettingsView } from './components/SettingsView'
+import { StartupSplash } from './components/StartupSplash'
 import { TopNavBar, type NavTab } from './components/TopNavBar'
 import { UpdateBanner } from './components/UpdateBanner'
 import { getUiCopy } from './lib/i18n'
@@ -132,6 +133,8 @@ export function App() {
   const api = window.launcherAPI
   const [data, setData] = useState<BootstrapPayload | null>(null)
   const [bootError, setBootError] = useState('')
+  const [splashDone, setSplashDone] = useState(false)
+  const handleSplashComplete = useCallback(() => setSplashDone(true), [])
   const [tab, setTab] = useState<NavTab>('home')
   const [refreshing, setRefreshing] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -308,38 +311,9 @@ export function App() {
     }
   }, [tab, api, data?.settings.customMinecraftDir, data?.settings.customLauncherPath])
 
-  if (bootError) {
-    return (
-      <div className="surface-0 flex h-full w-full flex-col items-center justify-center gap-3 px-6 text-center">
-        <p className="font-display ink-1 text-lg font-medium">เปิดใช้งานไม่สำเร็จ</p>
-        <p className="ink-err max-w-md text-xs">{bootError}</p>
-        <button
-          type="button"
-          onClick={() => window.location.reload()}
-          className="btn-primary mt-2 h-9 rounded-[4px] px-4 text-xs font-semibold"
-        >
-          ลองใหม่
-        </button>
-      </div>
-    )
-  }
-
-  if (!data) {
-    return (
-      <div className="surface-0 flex h-full w-full flex-col">
-        <div className="hairline-b h-12" />
-        <div className="flex flex-1">
-          <div className="hairline-r w-[56%] p-8">
-            <div className="surface-1 h-full" />
-          </div>
-          <div className="drafting-grid flex-1" />
-        </div>
-      </div>
-    )
-  }
-
-  const copy = getUiCopy(data.settings.language)
+  const copy = data ? getUiCopy(data.settings.language) : null
   const allowedStaff = (() => {
+    if (!data) return false
     if (data.settings.staffTestMode) return true
     if (!data.player) return false
     const allowed = data.config.maintenance.allowedNames.map((n) => n.toLowerCase())
@@ -348,7 +322,7 @@ export function App() {
       allowed.includes(data.player.uuid.toLowerCase())
     )
   })()
-  const lockedByMaintenance = data.config.maintenance.enabled && !allowedStaff
+  const lockedByMaintenance = Boolean(data?.config.maintenance.enabled && !allowedStaff)
 
   const handleWindowControl = (action: WindowControlAction) => {
     if (api) api.windowControl(action)
@@ -498,10 +472,10 @@ export function App() {
     if (!api) {
       setCrashBundle({
         createdAt: new Date().toISOString(),
-        packVersion: data.settings.lastPackVersion || '1.0.0',
+        packVersion: data?.settings.lastPackVersion || '1.0.0',
         runtimeSummary: 'MC 1.20.1 / fabric 0.16.9',
-        playerName: data.player?.name || 'Player',
-        ramGb: data.recommendedRamGb,
+        playerName: data?.player?.name || 'Player',
+        ramGb: data?.recommendedRamGb ?? 6,
         osSummary: 'Windows 11 x64 / 16 GB RAM',
         crashFileName: null,
         summaryText:
@@ -607,7 +581,26 @@ export function App() {
   }
 
   return (
-    <div className="surface-0 flex h-full w-full flex-col overflow-hidden">
+    <div className="surface-0 relative flex h-full w-full flex-col overflow-hidden">
+      {bootError ? (
+        <div className="surface-0 flex h-full w-full flex-col items-center justify-center gap-3 px-6 text-center">
+          <p className="font-display ink-1 text-lg font-medium">เปิดใช้งานไม่สำเร็จ</p>
+          <p className="ink-err max-w-md text-xs">{bootError}</p>
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
+            className="btn-primary mt-2 h-9 rounded-[4px] px-4 text-xs font-semibold"
+          >
+            ลองใหม่
+          </button>
+        </div>
+      ) : data && copy ? (
+        <motion.div
+          initial={{ opacity: 0, scale: 0.99 }}
+          animate={{ opacity: 1, scale: 1 }}
+          transition={{ duration: 0.42, ease: [0.22, 1, 0.36, 1] }}
+          className="flex h-full w-full flex-col overflow-hidden"
+        >
       <TopNavBar
         projectName={data.config.projectName}
         appVersion={data.appVersion}
@@ -742,6 +735,18 @@ export function App() {
         onSend={() => void handleSendCrashReport()}
         onClose={() => setCrashOpen(false)}
       />
+        </motion.div>
+      ) : null}
+
+      <AnimatePresence>
+        {!bootError && !splashDone && (
+          <StartupSplash
+            ready={Boolean(data)}
+            projectName={data?.config.projectName}
+            onComplete={handleSplashComplete}
+          />
+        )}
+      </AnimatePresence>
     </div>
   )
 }
