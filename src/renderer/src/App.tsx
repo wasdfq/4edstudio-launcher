@@ -603,7 +603,6 @@ export function App() {
         >
       <TopNavBar
         projectName={data.config.projectName}
-        appVersion={data.appVersion}
         activeTab={tab}
         links={data.config.links}
         player={data.player}
@@ -743,7 +742,6 @@ export function App() {
           <StartupSplash
             ready={Boolean(data)}
             projectName={data?.config.projectName}
-            appVersion={data?.appVersion}
             onComplete={handleSplashComplete}
           />
         )}

@@ -5,7 +5,6 @@ import { LOGO_FILL_PATH, LOGO_STROKE_PATHS, LOGO_VIEWBOX } from '../lib/logo-vec
 interface StartupSplashProps {
   ready: boolean
   projectName?: string
-  appVersion?: string
   onComplete: () => void
 }
 
@@ -16,7 +15,6 @@ const PROGRESS_DURATION_MS = 2550
 export function StartupSplash({
   ready,
   projectName = 'Project 4Edstudio',
-  appVersion = '1.0.0',
   onComplete
 }: StartupSplashProps) {
   const [minTimeElapsed, setMinTimeElapsed] = useState(false)
@@ -318,9 +316,6 @@ export function StartupSplash({
             <span>{ready && percent >= 100 ? 'READY' : 'INITIALIZING'}</span>
             <span>{String(percent).padStart(2, '0')}%</span>
           </div>
-          <p className="font-mono-num ink-3 text-center text-[10px] tracking-[0.16em]">
-            4ED // v{appVersion}
-          </p>
         </motion.div>
       </div>
 

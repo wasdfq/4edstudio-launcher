@@ -10,7 +10,6 @@ export type NavTab = 'home' | 'mods' | 'screenshots' | 'settings'
 
 interface TopNavBarProps {
   projectName: string
-  appVersion: string
   activeTab: NavTab
   links: LinksConfig
   player: DetectedPlayer | null
@@ -23,7 +22,6 @@ interface TopNavBarProps {
 
 export function TopNavBar({
   projectName,
-  appVersion,
   activeTab,
   links,
   player,
@@ -71,7 +69,6 @@ export function TopNavBar({
             {projectName}
           </span>
         </button>
-        <span className="font-mono-num ink-3 text-[11px]">v{appVersion}</span>
       </div>
 
       {/* Editorial index navigation */}
