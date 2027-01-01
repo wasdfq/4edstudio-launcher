@@ -301,7 +301,8 @@ export async function runSyncPipeline(opts: RunSyncOptions): Promise<SyncResult>
       jvmArgs: resolvedJavaArgs,
       player: player!,
       launcherName: config.projectName,
-      launcherVersion: opts.appVersion || '1.0.0'
+      launcherVersion: opts.appVersion || '1.0.0',
+      closeOnLaunch: settings.closeOnLaunch
     })
 
     emit({

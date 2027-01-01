@@ -61,6 +61,10 @@ export function registerIpcHandlers(ctx: IpcSetupContext): void {
   let syncInFlight = false
   const gameLauncher = new DirectGameLauncher()
 
+  app.once('before-quit', () => {
+    gameLauncher.detachActiveProcess()
+  })
+
   const sendUpdateStatus = (status: UpdateStatus) => {
     const win = ctx.getWindow()
     if (win && !win.isDestroyed()) {
@@ -77,8 +81,11 @@ export function registerIpcHandlers(ctx: IpcSetupContext): void {
       void ctx.discordRpc.setActivity(latestProjectName, 'Playing Minecraft')
       void loadSettings(getLauncherPaths(userDataDir).settingsFile).then((s) => {
         if (s.closeOnLaunch) {
-          const current = ctx.getWindow()
-          if (current && !current.isDestroyed()) current.close()
+          gameLauncher.detachActiveProcess()
+          setTimeout(() => {
+            const current = ctx.getWindow()
+            if (current && !current.isDestroyed()) current.close()
+          }, 450)
         }
       })
     } else if (event.state === 'exited') {

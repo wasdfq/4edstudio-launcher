@@ -91,6 +91,21 @@ export async function extractPlatformNatives(
   )
 }
 
+export async function resolveGuiJavaExec(
+  javaExec: string,
+  platform: NodeJS.Platform = process.platform
+): Promise<string> {
+  if (platform !== 'win32') return javaExec
+  if (!/java\.exe$/i.test(javaExec)) return javaExec
+  const javawPath = javaExec.replace(/java\.exe$/i, 'javaw.exe')
+  try {
+    await fs.access(javawPath)
+    return javawPath
+  } catch {
+    return javaExec
+  }
+}
+
 export interface DirectLaunchOptions {
   versionId: string
   gameDir: string
@@ -100,6 +115,7 @@ export interface DirectLaunchOptions {
   player: DetectedPlayer
   launcherName: string
   launcherVersion: string
+  closeOnLaunch?: boolean
   onStateChange?: (event: GameProcessEvent) => void
 }
 
@@ -108,6 +124,15 @@ export class DirectGameLauncher {
 
   isRunning(): boolean {
     return this.activeProcess !== null && this.activeProcess.exitCode === null && !this.activeProcess.killed
+  }
+
+  detachActiveProcess(): void {
+    if (!this.activeProcess) return
+    try {
+      this.activeProcess.unref()
+    } catch {
+      // ignore
+    }
   }
 
   async launchGame(opts: DirectLaunchOptions): Promise<{ pid: number }> {
@@ -125,12 +150,15 @@ export class DirectGameLauncher {
       ''
     )
 
+    const effectiveJavaPath = await resolveGuiJavaExec(opts.javaExec)
+    const shouldDetachQuietly = Boolean(opts.closeOnLaunch)
+
     // No `server` / `--quickPlayMultiplayer` — open straight to the normal Minecraft Main Menu.
     const launchOption: LaunchOption = {
       gamePath: opts.gameDir,
       resourcePath: opts.minecraftDir,
       version: resolved,
-      javaPath: opts.javaExec,
+      javaPath: effectiveJavaPath,
       extraJVMArgs: parseJvmArgs(opts.jvmArgs),
       gameProfile: {
         name: opts.player.name,
@@ -142,15 +170,78 @@ export class DirectGameLauncher {
       launcherBrand: opts.launcherVersion,
       nativeRoot,
       prechecks: [LaunchPrecheck.linkAssets],
-      extraExecOption: {
-        windowsHide: true
-      }
+      extraExecOption: shouldDetachQuietly
+        ? {
+            detached: true,
+            windowsHide: true,
+            stdio: 'ignore'
+          }
+        : {
+            detached: true,
+            windowsHide: true
+          }
     }
 
     const child = await launch(launchOption)
     this.activeProcess = child
 
     const pid = child.pid ?? 0
+
+    if (shouldDetachQuietly) {
+      let earlyErr: Error | null = null
+      let exitedEarly = false
+      let exitCode: number | null = null
+
+      const onError = (err: Error) => {
+        earlyErr = err
+      }
+      const onExit = (code: number | null) => {
+        exitedEarly = true
+        exitCode = code
+        if (this.activeProcess === child) this.activeProcess = null
+      }
+
+      child.once('error', onError)
+      child.once('exit', onExit)
+      opts.onStateChange?.({ state: 'launching', pid })
+
+      await new Promise<void>((resolve, reject) => {
+        const timer = setTimeout(() => {
+          child.removeListener('error', onError)
+          child.removeListener('exit', onExit)
+          if (earlyErr) {
+            reject(earlyErr)
+          } else if (exitedEarly && typeof exitCode === 'number' && exitCode !== 0) {
+            reject(new Error(`Minecraft ปิดตัวทันที (exit code ${exitCode})`))
+          } else {
+            resolve()
+          }
+        }, 1500)
+
+        const onExitResolve = (code: number | null) => {
+          clearTimeout(timer)
+          child.removeListener('error', onError)
+          child.removeListener('exit', onExit)
+          if (earlyErr) {
+            reject(earlyErr)
+          } else if (typeof code === 'number' && code !== 0) {
+            reject(new Error(`Minecraft ปิดตัวทันที (exit code ${code})`))
+          } else {
+            resolve()
+          }
+        }
+        child.once('exit', onExitResolve)
+      })
+
+      try {
+        child.unref()
+      } catch {
+        // ignore
+      }
+      opts.onStateChange?.({ state: 'running', pid })
+      return { pid }
+    }
+
     const recentLines: string[] = []
     const pushOutput = (chunk: unknown) => {
       const text = String(chunk ?? '')
@@ -181,7 +272,7 @@ export class DirectGameLauncher {
       if (this.activeProcess === child && !exited) {
         emitRunning()
       }
-    }, 5000)
+    }, 15000)
 
     const watcher = createMinecraftProcessWatcher(child)
 
