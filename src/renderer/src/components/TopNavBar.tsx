@@ -1,9 +1,9 @@
 import { motion } from 'motion/react'
-import { Minus, Square, User, X } from 'lucide-react'
+import { Minus, Square, User, Volume2, VolumeX, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import type { DetectedPlayer, LinksConfig, WindowControlAction } from '@shared/types'
 import type { UiCopy } from '../lib/i18n'
-import { playClickSound } from '../lib/ui-sound'
+import { playClickSound, playToggleSound } from '../lib/ui-sound'
 import logoUrl from '../assets/logo.png'
 
 export type NavTab = 'home' | 'mods' | 'screenshots' | 'settings'
@@ -13,9 +13,11 @@ interface TopNavBarProps {
   activeTab: NavTab
   links: LinksConfig
   player: DetectedPlayer | null
+  bgmEnabled?: boolean
   copy: UiCopy
   onNavigate: (tab: NavTab) => void
   onOpenExternal: (url: string) => void
+  onToggleBgm?: () => void
   onSwitchAccount: () => void
   onControl: (action: WindowControlAction) => void
 }
@@ -25,9 +27,11 @@ export function TopNavBar({
   activeTab,
   links,
   player,
+  bgmEnabled = true,
   copy,
   onNavigate,
   onOpenExternal,
+  onToggleBgm,
   onSwitchAccount,
   onControl
 }: TopNavBarProps) {
@@ -125,6 +129,28 @@ export function TopNavBar({
               className="focus-ring ink-3 rounded-[4px] text-xs transition-colors hover:text-[var(--ink-1)]"
             >
               {copy.navRules}
+            </button>
+          )}
+
+          {onToggleBgm && (
+            <button
+              type="button"
+              title={copy.bgmMuteTitle}
+              aria-label={copy.bgmMuteTitle}
+              aria-pressed={bgmEnabled}
+              onClick={() => {
+                playToggleSound(!bgmEnabled)
+                onToggleBgm()
+              }}
+              className={`focus-ring flex h-7 w-7 items-center justify-center rounded-[4px] transition-colors hover:text-[var(--ink-1)] ${
+                bgmEnabled ? 'ink-2' : 'ink-3'
+              }`}
+            >
+              {bgmEnabled ? (
+                <Volume2 className="h-[15px] w-[15px]" strokeWidth={1.5} />
+              ) : (
+                <VolumeX className="h-[15px] w-[15px]" strokeWidth={1.5} />
+              )}
             </button>
           )}
 

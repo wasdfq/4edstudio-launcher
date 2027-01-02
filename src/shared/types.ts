@@ -96,6 +96,8 @@ export interface LauncherSettings {
   staffTestMode: boolean
   closeOnLaunch: boolean
   uiSoundsEnabled: boolean
+  bgmEnabled: boolean
+  bgmVolume: number
   language: UiLanguage
   customJvmArgs: string
   lastPackVersion: string

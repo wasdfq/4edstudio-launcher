@@ -26,7 +26,6 @@
   --card-bot: rgba(13, 11, 17, 0.94);
   --card-active-top: rgba(44, 24, 40, 0.92);
   --card-active-bot: rgba(18, 12, 23, 0.95);
-  --gauge-empty: rgba(244, 238, 242, 0.08);
   --font-display: 'Space Grotesk', 'IBM Plex Sans Thai', system-ui, sans-serif;
   --font-body: 'IBM Plex Sans Thai', 'Space Grotesk', system-ui, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;

@@ -33,7 +33,7 @@ import {
   resolveOrCreatePlayerProfile
 } from './profile-patcher'
 import { pingMinecraftServer } from './server-ping'
-import { loadSettings, sanitizeManualPlayer, saveSettings } from './settings-store'
+import { clampBgmVolume, loadSettings, sanitizeManualPlayer, saveSettings } from './settings-store'
 import { runSyncPipeline } from './sync-orchestrator'
 import { AppUpdaterService } from './updater'
 
@@ -328,6 +328,8 @@ export function registerIpcHandlers(ctx: IpcSetupContext): void {
       staffTestMode: Boolean(next.staffTestMode),
       closeOnLaunch: Boolean(next.closeOnLaunch),
       uiSoundsEnabled: typeof next.uiSoundsEnabled === 'boolean' ? next.uiSoundsEnabled : true,
+      bgmEnabled: typeof next.bgmEnabled === 'boolean' ? next.bgmEnabled : true,
+      bgmVolume: clampBgmVolume(next.bgmVolume),
       language: next.language === 'en' ? 'en' : 'th',
       customJvmArgs: typeof next.customJvmArgs === 'string' ? next.customJvmArgs.trim() : '',
       lastPackVersion: typeof next.lastPackVersion === 'string' ? next.lastPackVersion : '',

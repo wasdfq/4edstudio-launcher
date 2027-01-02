@@ -9,11 +9,18 @@ export const DEFAULT_LAUNCHER_SETTINGS: LauncherSettings = {
   staffTestMode: false,
   closeOnLaunch: false,
   uiSoundsEnabled: true,
+  bgmEnabled: true,
+  bgmVolume: 0.22,
   language: 'th',
   customJvmArgs: '',
   lastPackVersion: '',
   lastInstalledVersionId: '',
   manualPlayer: null
+}
+
+export function clampBgmVolume(raw: unknown): number {
+  if (typeof raw !== 'number' || !Number.isFinite(raw)) return 0.22
+  return Math.round(Math.min(1, Math.max(0, raw)) * 100) / 100
 }
 
 export function sanitizeManualPlayer(raw: unknown): DetectedPlayer | null {
@@ -43,6 +50,8 @@ export async function loadSettings(filePath: string): Promise<LauncherSettings> 
       staffTestMode: typeof raw.staffTestMode === 'boolean' ? raw.staffTestMode : false,
       closeOnLaunch: typeof raw.closeOnLaunch === 'boolean' ? raw.closeOnLaunch : false,
       uiSoundsEnabled: typeof raw.uiSoundsEnabled === 'boolean' ? raw.uiSoundsEnabled : true,
+      bgmEnabled: typeof raw.bgmEnabled === 'boolean' ? raw.bgmEnabled : true,
+      bgmVolume: clampBgmVolume(raw.bgmVolume),
       language,
       customJvmArgs: typeof raw.customJvmArgs === 'string' ? raw.customJvmArgs : '',
       lastPackVersion: typeof raw.lastPackVersion === 'string' ? raw.lastPackVersion : '',

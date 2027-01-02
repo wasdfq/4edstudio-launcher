@@ -24,6 +24,11 @@ import { TopNavBar, type NavTab } from './components/TopNavBar'
 import { UpdateBanner } from './components/UpdateBanner'
 import { getUiCopy } from './lib/i18n'
 import {
+  bindAmbientAutoUnlock,
+  disposeAmbientMusic,
+  setAmbientMusicState
+} from './lib/ambient-music'
+import {
   playLaunchSound,
   playSuccessSound,
   setUiSoundsEnabled
@@ -100,6 +105,8 @@ function createPreviewBootstrap(): BootstrapPayload {
       staffTestMode: false,
       closeOnLaunch: false,
       uiSoundsEnabled: true,
+      bgmEnabled: true,
+      bgmVolume: 0.22,
       language: 'th',
       customJvmArgs: '',
       lastPackVersion: '1.0.0',
@@ -238,6 +245,23 @@ export function App() {
       unsubUpdate?.()
     }
   }, [api])
+
+  useEffect(() => {
+    const unbindBgm = bindAmbientAutoUnlock()
+    return () => {
+      unbindBgm()
+      disposeAmbientMusic()
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!data) return
+    setAmbientMusicState({
+      enabled: data.settings.bgmEnabled,
+      volume: data.settings.bgmVolume,
+      suspended: gameRunning
+    })
+  }, [data?.settings.bgmEnabled, data?.settings.bgmVolume, gameRunning])
 
   useEffect(() => {
     if (!data) return
@@ -606,9 +630,16 @@ export function App() {
         activeTab={tab}
         links={data.config.links}
         player={data.player}
+        bgmEnabled={data.settings.bgmEnabled}
         copy={copy}
         onNavigate={setTab}
         onOpenExternal={handleOpenExternal}
+        onToggleBgm={() =>
+          void handleSaveSettings({
+            ...data.settings,
+            bgmEnabled: !data.settings.bgmEnabled
+          })
+        }
         onSwitchAccount={handleSwitchAccount}
         onControl={handleWindowControl}
       />
