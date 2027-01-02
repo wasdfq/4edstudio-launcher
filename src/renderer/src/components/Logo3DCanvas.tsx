@@ -356,14 +356,20 @@ export function Logo3DCanvas({
       const rect = container.getBoundingClientRect()
       const w = Math.max(120, Math.floor(rect.width))
       const h = Math.max(120, Math.floor(rect.height))
+      renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1))
       renderer.setSize(w, h, false)
       camera.aspect = w / h
       camera.updateProjectionMatrix()
+      if (!contextLost) {
+        renderer.render(scene, camera)
+      }
     }
+    let contextLost = false
     updateSize()
 
     const ro = new ResizeObserver(updateSize)
     ro.observe(container)
+    window.addEventListener('resize', updateSize)
 
     let targetYaw = mode === 'splash' ? -1.08 : 0.18
     let targetPitch = mode === 'splash' ? 0.28 : -0.06
@@ -382,7 +388,6 @@ export function Logo3DCanvas({
     let lastEmitMs = 0
     let lastYawDeg = 999
     let lastPitchDeg = 999
-    let contextLost = false
 
     const emitAttitude = (now: number) => {
       const cb = attitudeCbRef.current
@@ -418,7 +423,7 @@ export function Logo3DCanvas({
       }
     }
 
-    const onPointerMove = (e: PointerEvent) => {
+    const onWindowPointerMove = (e: PointerEvent) => {
       if (mode !== 'stage') return
       const rect = container.getBoundingClientRect()
       if (dragging) {
@@ -428,10 +433,19 @@ export function Logo3DCanvas({
         orbitPitchOffset = Math.max(-1.15, Math.min(1.15, dragStartPitch + dy * 0.007))
         return
       }
-      const nx = (e.clientX - rect.left) / Math.max(1, rect.width) - 0.5
-      const ny = (e.clientY - rect.top) / Math.max(1, rect.height) - 0.5
+      if (rect.width <= 0 || rect.height <= 0) return
+      const nx = Math.max(-0.5, Math.min(0.5, (e.clientX - rect.left) / rect.width - 0.5))
+      const ny = Math.max(-0.5, Math.min(0.5, (e.clientY - rect.top) / rect.height - 0.5))
       hoverYaw = nx * 0.58
       hoverPitch = ny * 0.36
+    }
+
+    const onDocumentPointerLeave = () => {
+      hovering = false
+      if (!dragging) {
+        hoverYaw = 0
+        hoverPitch = 0
+      }
     }
 
     const onPointerDown = (e: PointerEvent) => {
@@ -463,11 +477,19 @@ export function Logo3DCanvas({
       setWebglFailed(true)
     }
 
+    const onContextRestored = () => {
+      contextLost = false
+      setWebglFailed(false)
+      updateSize()
+    }
+
     canvas.addEventListener('webglcontextlost', onContextLost)
+    canvas.addEventListener('webglcontextrestored', onContextRestored)
     if (mode === 'stage') {
+      window.addEventListener('pointermove', onWindowPointerMove, { passive: true })
+      document.addEventListener('pointerleave', onDocumentPointerLeave)
       container.addEventListener('pointerenter', onPointerEnter)
       container.addEventListener('pointerleave', onPointerLeave)
-      container.addEventListener('pointermove', onPointerMove)
       container.addEventListener('pointerdown', onPointerDown)
       container.addEventListener('pointerup', onPointerUp)
       container.addEventListener('pointercancel', onPointerUp)
@@ -476,11 +498,14 @@ export function Logo3DCanvas({
 
     const cleanup = () => {
       ro.disconnect()
+      window.removeEventListener('resize', updateSize)
       canvas.removeEventListener('webglcontextlost', onContextLost)
+      canvas.removeEventListener('webglcontextrestored', onContextRestored)
       if (mode === 'stage') {
+        window.removeEventListener('pointermove', onWindowPointerMove)
+        document.removeEventListener('pointerleave', onDocumentPointerLeave)
         container.removeEventListener('pointerenter', onPointerEnter)
         container.removeEventListener('pointerleave', onPointerLeave)
-        container.removeEventListener('pointermove', onPointerMove)
         container.removeEventListener('pointerdown', onPointerDown)
         container.removeEventListener('pointerup', onPointerUp)
         container.removeEventListener('pointercancel', onPointerUp)
@@ -514,11 +539,11 @@ export function Logo3DCanvas({
       renderer.dispose()
     }
 
-    if (prefersReduced) {
+    if (prefersReduced && mode === 'splash') {
       assembly.rotation.set(-0.05, 0.22, 0)
-      assembly.position.set(mode === 'stage' ? 0.08 : 0, 0.08, 0)
+      assembly.position.set(0, 0.08, 0)
       assembly.scale.setScalar(1)
-      camera.position.set(0, 0.12, mode === 'splash' ? 5.65 : 6.0)
+      camera.position.set(0, 0.12, 5.65)
       camera.lookAt(0, 0.02, 0)
       renderer.render(scene, camera)
       emitAttitude(performance.now())
@@ -542,7 +567,7 @@ export function Logo3DCanvas({
       prevMs = now
       const t = (now - startMs) * 0.001
 
-      if (!pausedRef.current) {
+      if (!pausedRef.current && !prefersReduced) {
         const attr = sparks.geo.getAttribute('position') as THREE.BufferAttribute
         const arr = attr.array as Float32Array
         for (let i = 0; i < sparks.speeds.length; i += 1) {
@@ -568,7 +593,7 @@ export function Logo3DCanvas({
         ringOuter.rotation.z = t * 0.22
         ringInner.rotation.z = -t * 0.34
       } else {
-        const activeMotion = !pausedRef.current && !hovering && !dragging
+        const activeMotion = !pausedRef.current && !prefersReduced && !hovering && !dragging
         const idleYaw = activeMotion ? Math.sin(t * 0.48) * 0.26 : 0
         const idlePitch = activeMotion ? Math.cos(t * 0.34) * 0.07 : 0
         const bobY = activeMotion ? Math.sin(t * 0.85) * 0.065 : 0
@@ -585,23 +610,25 @@ export function Logo3DCanvas({
         camera.lookAt(0, 0.02, 0)
 
         keyLight.position.set(2.8 + hoverYaw * 4.2, 3.4 - hoverPitch * 2.8, 5.2)
-        sweepLight.position.set(
-          Math.sin(t * 0.55) * 3.8,
-          Math.cos(t * 0.35) * 1.4 + 0.6,
-          3.1
-        )
+        if (!prefersReduced) {
+          sweepLight.position.set(
+            Math.sin(t * 0.55) * 3.8,
+            Math.cos(t * 0.35) * 1.4 + 0.6,
+            3.1
+          )
+        }
 
         if (monoliths) {
           monoliths.group.position.x += (-hoverYaw * 0.55 - monoliths.group.position.x) * 0.06
           monoliths.group.position.y += (hoverPitch * 0.32 - monoliths.group.position.y) * 0.06
-          if (!pausedRef.current) {
+          if (!pausedRef.current && !prefersReduced) {
             for (const item of monoliths.items) {
               item.mesh.position.y = item.baseY + Math.sin(t * 0.45 + item.phase) * 0.12
             }
           }
         }
 
-        if (!pausedRef.current) {
+        if (!pausedRef.current && !prefersReduced) {
           ringOuter.rotation.z = t * 0.12
           ringInner.rotation.z = -t * 0.18
         }
