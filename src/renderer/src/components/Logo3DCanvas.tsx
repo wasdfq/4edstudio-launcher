@@ -31,7 +31,7 @@ function buildStudioEnvironment(renderer: THREE.WebGLRenderer, accent: THREE.Col
   pmrem.compileEquirectangularShader()
 
   const envScene = new THREE.Scene()
-  envScene.background = new THREE.Color(0x0b0a0d)
+  envScene.background = new THREE.Color(0x09070d)
 
   const panelGeo = new THREE.PlaneGeometry(8, 8)
   const keyMat = new THREE.MeshBasicMaterial({ color: 0xfff1fa, side: THREE.DoubleSide })
@@ -64,8 +64,8 @@ function buildStudioEnvironment(renderer: THREE.WebGLRenderer, accent: THREE.Col
 }
 
 function createArchitecturalGrid(color: THREE.Color): THREE.LineSegments {
-  const size = 9
-  const divisions = 14
+  const size = 18
+  const divisions = 24
   const half = size / 2
   const step = size / divisions
   const positions: number[] = []
@@ -81,11 +81,123 @@ function createArchitecturalGrid(color: THREE.Color): THREE.LineSegments {
   const mat = new THREE.LineBasicMaterial({
     color,
     transparent: true,
-    opacity: 0.14
+    opacity: 0.16
   })
   const grid = new THREE.LineSegments(geo, mat)
-  grid.position.y = -2.02
+  grid.position.y = -2.08
   return grid
+}
+
+function createCeilingRails(color: THREE.Color): THREE.LineSegments {
+  const positions = [
+    -9, 2.65, -4.2, 9, 2.65, -4.2,
+    -9, 2.2, -6.2, 9, 2.2, -6.2,
+    -5.4, 2.65, -4.2, -5.4, -2.08, -4.2,
+    5.4, 2.65, -4.2, 5.4, -2.08, -4.2
+  ]
+  const geo = new THREE.BufferGeometry()
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
+  const mat = new THREE.LineBasicMaterial({
+    color,
+    transparent: true,
+    opacity: 0.1
+  })
+  return new THREE.LineSegments(geo, mat)
+}
+
+interface MonolithBundle {
+  group: THREE.Group
+  geometries: THREE.BufferGeometry[]
+  materials: THREE.Material[]
+  items: Array<{ mesh: THREE.Group; baseY: number; phase: number }>
+}
+
+function createBackdropMonoliths(accent: THREE.Color): MonolithBundle {
+  const group = new THREE.Group()
+  const geometries: THREE.BufferGeometry[] = []
+  const materials: THREE.Material[] = []
+  const items: Array<{ mesh: THREE.Group; baseY: number; phase: number }> = []
+
+  const slabMat = new THREE.MeshStandardMaterial({
+    color: 0x15111b,
+    metalness: 0.72,
+    roughness: 0.34,
+    transparent: true,
+    opacity: 0.82
+  })
+  const rimMat = new THREE.LineBasicMaterial({
+    color: accent,
+    transparent: true,
+    opacity: 0.24
+  })
+  materials.push(slabMat, rimMat)
+
+  const specs = [
+    { x: -4.6, y: 0.4, z: -4.4, w: 0.88, h: 3.4, d: 0.22, ry: 0.34, phase: 0.2 },
+    { x: 4.8, y: -0.3, z: -5.0, w: 0.96, h: 3.8, d: 0.24, ry: -0.42, phase: 1.5 },
+    { x: -3.2, y: -1.2, z: -6.2, w: 1.12, h: 2.8, d: 0.2, ry: 0.18, phase: 2.8 },
+    { x: 3.6, y: 1.3, z: -5.8, w: 0.78, h: 2.6, d: 0.2, ry: -0.26, phase: 4.1 }
+  ]
+
+  for (const s of specs) {
+    const holder = new THREE.Group()
+    holder.position.set(s.x, s.y, s.z)
+    holder.rotation.y = s.ry
+
+    const boxGeo = new THREE.BoxGeometry(s.w, s.h, s.d)
+    const mesh = new THREE.Mesh(boxGeo, slabMat)
+    holder.add(mesh)
+
+    const edgeGeo = new THREE.EdgesGeometry(boxGeo)
+    const lines = new THREE.LineSegments(edgeGeo, rimMat)
+    holder.add(lines)
+
+    geometries.push(boxGeo, edgeGeo)
+    group.add(holder)
+    items.push({ mesh: holder, baseY: s.y, phase: s.phase })
+  }
+
+  return { group, geometries, materials, items }
+}
+
+function createSparkField(accent: THREE.Color): {
+  points: THREE.Points
+  geo: THREE.BufferGeometry
+  mat: THREE.PointsMaterial
+  speeds: Float32Array
+} {
+  const count = 180
+  const positions = new Float32Array(count * 3)
+  const speeds = new Float32Array(count)
+
+  // Deterministic pseudo-random distribution for clean repeatable depth
+  let seed = 40731
+  const nextRand = () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0
+    return seed / 4294967296
+  }
+
+  for (let i = 0; i < count; i += 1) {
+    positions[i * 3] = (nextRand() - 0.5) * 14
+    positions[i * 3 + 1] = -3.5 + nextRand() * 7.3
+    positions[i * 3 + 2] = -6.0 + nextRand() * 7.5
+    speeds[i] = 0.08 + nextRand() * 0.14
+  }
+
+  const geo = new THREE.BufferGeometry()
+  geo.setAttribute('position', new THREE.BufferAttribute(positions, 3))
+
+  const sparkColor = accent.clone().lerp(new THREE.Color(0xf8eef5), 0.55)
+  const mat = new THREE.PointsMaterial({
+    color: sparkColor,
+    size: 0.036,
+    transparent: true,
+    opacity: 0.48,
+    depthWrite: false
+  })
+
+  const points = new THREE.Points(geo, mat)
+  return { points, geo, mat, speeds }
 }
 
 export function Logo3DCanvas({
@@ -136,27 +248,31 @@ export function Logo3DCanvas({
 
     renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1))
     renderer.toneMapping = THREE.ACESFilmicToneMapping
-    renderer.toneMappingExposure = 1.16
+    renderer.toneMappingExposure = 1.18
 
     const accentColor = readTokenColor('--accent', '#f29bd9')
     const inkColor = readTokenColor('--ink-1', '#f4eef2')
 
     const scene = new THREE.Scene()
+    if (mode === 'stage') {
+      scene.fog = new THREE.FogExp2(0x09070d, 0.072)
+    }
+
     const envTarget = buildStudioEnvironment(renderer, accentColor)
     scene.environment = envTarget.texture
 
     const camera = new THREE.PerspectiveCamera(34, 1, 0.1, 100)
-    camera.position.set(0, 0.12, mode === 'splash' ? 7.8 : 6.1)
+    camera.position.set(0, 0.12, mode === 'splash' ? 7.8 : 6.0)
 
     // 3-point studio lighting + sweeping specular point light
     const ambient = new THREE.AmbientLight(0xf6eaf2, 0.34)
     scene.add(ambient)
 
-    const keyLight = new THREE.DirectionalLight(0xfff5fb, 2.35)
+    const keyLight = new THREE.DirectionalLight(0xfff5fb, 2.4)
     keyLight.position.set(3.2, 3.6, 5.2)
     scene.add(keyLight)
 
-    const rimLight = new THREE.DirectionalLight(accentColor, 3.1)
+    const rimLight = new THREE.DirectionalLight(accentColor, 3.25)
     rimLight.position.set(-3.4, 1.4, -4.0)
     scene.add(rimLight)
 
@@ -164,21 +280,24 @@ export function Logo3DCanvas({
     fillLight.position.set(2.8, -3.0, 2.6)
     scene.add(fillLight)
 
-    const sweepLight = new THREE.PointLight(0xffffff, mode === 'splash' ? 7.5 : 3.2, 12)
+    const sweepLight = new THREE.PointLight(0xffffff, mode === 'splash' ? 7.5 : 3.6, 12)
     sweepLight.position.set(-3.5, 1.2, 3.2)
     scene.add(sweepLight)
 
     // Emblem assembly
     const assembly = new THREE.Group()
+    if (mode === 'stage') {
+      assembly.position.x = 0.08
+    }
     scene.add(assembly)
 
     const emblemGeo = createLogoExtrudeGeometry()
     const faceMat = new THREE.MeshStandardMaterial({
       color: accentColor,
-      metalness: 0.38,
-      roughness: 0.27,
+      metalness: 0.4,
+      roughness: 0.25,
       emissive: accentColor.clone().multiplyScalar(0.24),
-      emissiveIntensity: 0.48
+      emissiveIntensity: 0.5
     })
     const sideMat = new THREE.MeshStandardMaterial({
       color: 0x261724,
@@ -194,41 +313,45 @@ export function Logo3DCanvas({
     const edgesMat = new THREE.LineBasicMaterial({
       color: inkColor,
       transparent: true,
-      opacity: 0.34
+      opacity: 0.36
     })
     const edgeLines = new THREE.LineSegments(edgesGeo, edgesMat)
     assembly.add(edgeLines)
 
-    // Minimal 3D architectural reticle rings behind the emblem
-    const ringOuterGeo = new THREE.TorusGeometry(2.38, 0.006, 8, 128)
+    // Dual counter-rotating 3D gyroscope reticle rings behind the emblem
+    const ringOuterGeo = new THREE.TorusGeometry(2.42, 0.006, 8, 128)
     const ringOuterMat = new THREE.MeshBasicMaterial({
       color: accentColor,
       transparent: true,
-      opacity: 0.26
+      opacity: 0.28
     })
     const ringOuter = new THREE.Mesh(ringOuterGeo, ringOuterMat)
-    ringOuter.position.z = -0.58
+    ringOuter.position.set(mode === 'stage' ? 0.08 : 0, 0, -0.58)
     scene.add(ringOuter)
 
-    const ringInnerGeo = new THREE.TorusGeometry(2.08, 0.0045, 8, 128)
+    const ringInnerGeo = new THREE.TorusGeometry(2.1, 0.0045, 8, 128)
     const ringInnerMat = new THREE.MeshBasicMaterial({
       color: inkColor,
       transparent: true,
-      opacity: 0.11
+      opacity: 0.13
     })
     const ringInner = new THREE.Mesh(ringInnerGeo, ringInnerMat)
-    ringInner.position.z = -0.46
+    ringInner.position.set(mode === 'stage' ? 0.08 : 0, 0, -0.46)
     ringInner.rotation.x = 0.28
     ringInner.rotation.y = -0.22
     scene.add(ringInner)
 
-    // Perspective drafting floor plane (stage mode only for clean splash framing)
+    // Rich architectural background (stage mode full depth)
     const grid = mode === 'stage' ? createArchitecturalGrid(accentColor) : null
-    if (grid) {
-      scene.add(grid)
-    }
+    const ceilingRails = mode === 'stage' ? createCeilingRails(accentColor) : null
+    const monoliths = mode === 'stage' ? createBackdropMonoliths(accentColor) : null
+    const sparks = createSparkField(accentColor)
 
-    // Resize handling
+    if (grid) scene.add(grid)
+    if (ceilingRails) scene.add(ceilingRails)
+    if (monoliths) scene.add(monoliths.group)
+    scene.add(sparks.points)
+
     const updateSize = () => {
       const rect = container.getBoundingClientRect()
       const w = Math.max(120, Math.floor(rect.width))
@@ -242,7 +365,6 @@ export function Logo3DCanvas({
     const ro = new ResizeObserver(updateSize)
     ro.observe(container)
 
-    // Interaction & animation state
     let targetYaw = mode === 'splash' ? -1.08 : 0.18
     let targetPitch = mode === 'splash' ? 0.28 : -0.06
     let currentYaw = targetYaw
@@ -352,116 +474,7 @@ export function Logo3DCanvas({
       container.addEventListener('dblclick', onDoubleClick)
     }
 
-    // Apply resting hero pose immediately (also used for prefers-reduced-motion)
-    const renderStaticHero = () => {
-      assembly.rotation.set(-0.05, 0.22, 0)
-      assembly.position.set(0, 0.08, 0)
-      assembly.scale.setScalar(1)
-      camera.position.set(0, 0.12, mode === 'splash' ? 5.65 : 6.1)
-      camera.lookAt(0, 0.02, 0)
-      renderer.render(scene, camera)
-    }
-
-    if (prefersReduced) {
-      renderStaticHero()
-      emitAttitude(performance.now())
-      return () => {
-        ro.disconnect()
-        canvas.removeEventListener('webglcontextlost', onContextLost)
-        if (mode === 'stage') {
-          container.removeEventListener('pointerenter', onPointerEnter)
-          container.removeEventListener('pointerleave', onPointerLeave)
-          container.removeEventListener('pointermove', onPointerMove)
-          container.removeEventListener('pointerdown', onPointerDown)
-          container.removeEventListener('pointerup', onPointerUp)
-          container.removeEventListener('pointercancel', onPointerUp)
-          container.removeEventListener('dblclick', onDoubleClick)
-        }
-        resetHandlerRef.current = null
-        emblemGeo.dispose()
-        faceMat.dispose()
-        sideMat.dispose()
-        edgesGeo.dispose()
-        edgesMat.dispose()
-        ringOuterGeo.dispose()
-        ringOuterMat.dispose()
-        ringInnerGeo.dispose()
-        ringInnerMat.dispose()
-        if (grid) {
-          grid.geometry.dispose()
-          ;(grid.material as THREE.Material).dispose()
-        }
-        envTarget.dispose()
-        renderer.dispose()
-      }
-    }
-
-    let rafId = 0
-    let destroyed = false
-    const startMs = performance.now()
-
-    const animate = (now: number) => {
-      if (destroyed || contextLost) return
-      rafId = window.requestAnimationFrame(animate)
-      if (document.hidden) return
-
-      const t = (now - startMs) * 0.001
-
-      if (mode === 'splash') {
-        const u = Math.min(1, t / 2.05)
-        const eased = 1 - Math.pow(1 - u, 4)
-        currentYaw = -1.08 + eased * 1.18 + Math.sin(t * 1.1) * 0.03 * eased
-        currentPitch = 0.28 + eased * -0.32
-        assembly.rotation.set(currentPitch, currentYaw, 0)
-        assembly.position.y = (1 - eased) * -0.25 + 0.06
-        assembly.scale.setScalar(0.72 + eased * 0.28)
-        camera.position.z = 7.8 - eased * 2.15
-        camera.lookAt(0, 0.02, 0)
-
-        sweepLight.position.set(-4.2 + u * 8.4, 1.4 - u * 0.8, 3.3)
-        ringOuter.rotation.z = t * 0.22
-        ringInner.rotation.z = -t * 0.34
-      } else {
-        const activeMotion = !pausedRef.current && !hovering && !dragging
-        const idleYaw = activeMotion ? Math.sin(t * 0.48) * 0.26 : 0
-        const idlePitch = activeMotion ? Math.cos(t * 0.34) * 0.07 : 0
-        const bobY = activeMotion ? Math.sin(t * 0.85) * 0.065 : 0
-
-        targetYaw = orbitYawOffset + hoverYaw + idleYaw
-        targetPitch = Math.max(
-          -1.2,
-          Math.min(1.2, orbitPitchOffset + hoverPitch + idlePitch)
-        )
-
-        const damping = dragging ? 0.24 : 0.075
-        currentYaw += (targetYaw - currentYaw) * damping
-        currentPitch += (targetPitch - currentPitch) * damping
-
-        assembly.rotation.set(currentPitch, currentYaw, 0)
-        assembly.position.y += (bobY + 0.1 - assembly.position.y) * 0.08
-        camera.lookAt(0, 0.02, 0)
-
-        keyLight.position.set(2.8 + hoverYaw * 4.2, 3.4 - hoverPitch * 2.8, 5.2)
-        sweepLight.position.set(
-          Math.sin(t * 0.55) * 3.8,
-          Math.cos(t * 0.35) * 1.4 + 0.6,
-          3.1
-        )
-        if (!pausedRef.current) {
-          ringOuter.rotation.z = t * 0.12
-          ringInner.rotation.z = -t * 0.18
-        }
-        emitAttitude(now)
-      }
-
-      renderer.render(scene, camera)
-    }
-
-    rafId = window.requestAnimationFrame(animate)
-
-    return () => {
-      destroyed = true
-      window.cancelAnimationFrame(rafId)
+    const cleanup = () => {
       ro.disconnect()
       canvas.removeEventListener('webglcontextlost', onContextLost)
       if (mode === 'stage') {
@@ -487,8 +500,123 @@ export function Logo3DCanvas({
         grid.geometry.dispose()
         ;(grid.material as THREE.Material).dispose()
       }
+      if (ceilingRails) {
+        ceilingRails.geometry.dispose()
+        ;(ceilingRails.material as THREE.Material).dispose()
+      }
+      if (monoliths) {
+        for (const g of monoliths.geometries) g.dispose()
+        for (const m of monoliths.materials) m.dispose()
+      }
+      sparks.geo.dispose()
+      sparks.mat.dispose()
       envTarget.dispose()
       renderer.dispose()
+    }
+
+    if (prefersReduced) {
+      assembly.rotation.set(-0.05, 0.22, 0)
+      assembly.position.set(mode === 'stage' ? 0.08 : 0, 0.08, 0)
+      assembly.scale.setScalar(1)
+      camera.position.set(0, 0.12, mode === 'splash' ? 5.65 : 6.0)
+      camera.lookAt(0, 0.02, 0)
+      renderer.render(scene, camera)
+      emitAttitude(performance.now())
+      return cleanup
+    }
+
+    let rafId = 0
+    let destroyed = false
+    const startMs = performance.now()
+    let prevMs = startMs
+
+    const animate = (now: number) => {
+      if (destroyed || contextLost) return
+      rafId = window.requestAnimationFrame(animate)
+      if (document.hidden) {
+        prevMs = now
+        return
+      }
+
+      const dt = Math.min(0.05, Math.max(0.001, (now - prevMs) * 0.001))
+      prevMs = now
+      const t = (now - startMs) * 0.001
+
+      if (!pausedRef.current) {
+        const attr = sparks.geo.getAttribute('position') as THREE.BufferAttribute
+        const arr = attr.array as Float32Array
+        for (let i = 0; i < sparks.speeds.length; i += 1) {
+          const idx = i * 3 + 1
+          arr[idx] += dt * sparks.speeds[i]
+          if (arr[idx] > 3.8) arr[idx] = -3.5
+        }
+        attr.needsUpdate = true
+      }
+
+      if (mode === 'splash') {
+        const u = Math.min(1, t / 2.05)
+        const eased = 1 - Math.pow(1 - u, 4)
+        currentYaw = -1.08 + eased * 1.18 + Math.sin(t * 1.1) * 0.03 * eased
+        currentPitch = 0.28 + eased * -0.32
+        assembly.rotation.set(currentPitch, currentYaw, 0)
+        assembly.position.y = (1 - eased) * -0.25 + 0.06
+        assembly.scale.setScalar(0.72 + eased * 0.28)
+        camera.position.z = 7.8 - eased * 2.15
+        camera.lookAt(0, 0.02, 0)
+
+        sweepLight.position.set(-4.2 + u * 8.4, 1.4 - u * 0.8, 3.3)
+        ringOuter.rotation.z = t * 0.22
+        ringInner.rotation.z = -t * 0.34
+      } else {
+        const activeMotion = !pausedRef.current && !hovering && !dragging
+        const idleYaw = activeMotion ? Math.sin(t * 0.48) * 0.26 : 0
+        const idlePitch = activeMotion ? Math.cos(t * 0.34) * 0.07 : 0
+        const bobY = activeMotion ? Math.sin(t * 0.85) * 0.065 : 0
+
+        targetYaw = orbitYawOffset + hoverYaw + idleYaw
+        targetPitch = Math.max(-1.2, Math.min(1.2, orbitPitchOffset + hoverPitch + idlePitch))
+
+        const damping = dragging ? 0.24 : 0.075
+        currentYaw += (targetYaw - currentYaw) * damping
+        currentPitch += (targetPitch - currentPitch) * damping
+
+        assembly.rotation.set(currentPitch, currentYaw, 0)
+        assembly.position.y += (bobY + 0.1 - assembly.position.y) * 0.08
+        camera.lookAt(0, 0.02, 0)
+
+        keyLight.position.set(2.8 + hoverYaw * 4.2, 3.4 - hoverPitch * 2.8, 5.2)
+        sweepLight.position.set(
+          Math.sin(t * 0.55) * 3.8,
+          Math.cos(t * 0.35) * 1.4 + 0.6,
+          3.1
+        )
+
+        if (monoliths) {
+          monoliths.group.position.x += (-hoverYaw * 0.55 - monoliths.group.position.x) * 0.06
+          monoliths.group.position.y += (hoverPitch * 0.32 - monoliths.group.position.y) * 0.06
+          if (!pausedRef.current) {
+            for (const item of monoliths.items) {
+              item.mesh.position.y = item.baseY + Math.sin(t * 0.45 + item.phase) * 0.12
+            }
+          }
+        }
+
+        if (!pausedRef.current) {
+          ringOuter.rotation.z = t * 0.12
+          ringInner.rotation.z = -t * 0.18
+        }
+        emitAttitude(now)
+      }
+
+      renderer.render(scene, camera)
+    }
+
+    rafId = window.requestAnimationFrame(animate)
+
+    return () => {
+      destroyed = true
+      window.cancelAnimationFrame(rafId)
+      cleanup()
     }
   }, [mode])
 
@@ -498,11 +626,7 @@ export function Logo3DCanvas({
         ref={containerRef}
         className={`flex items-center justify-center ${className}`}
       >
-        <svg
-          viewBox={LOGO_VIEWBOX}
-          className="h-64 w-52"
-          aria-hidden="true"
-        >
+        <svg viewBox={LOGO_VIEWBOX} className="h-64 w-52" aria-hidden="true">
           <path d={LOGO_FILL_PATH} fillRule="evenodd" fill="var(--accent)" />
         </svg>
       </div>

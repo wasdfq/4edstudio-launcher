@@ -1,5 +1,6 @@
-/* Hallmark · shape: app screen · genre: atmospheric · theme: brand (4Edstudio 3D) · redesign: full · v2.0.0 */
-/* Hallmark · pre-emit critique: P5 H5 E5 S5 R4 V5 · weakest: R, 3D orbital rings and telemetry could compete with the emblem; kept reticle lines hair-thin and limited stage HUD to live runtime facts */
+/* Hallmark · shape: app screen · genre: atmospheric · theme: brand (4Edstudio Obsidian Tactical 3D) · redesign: full · v2.0.0 */
+/* Hallmark · pre-emit critique: P5 H5 E5 S5 R5 V5 · weakest: R, cut Pack version, IP readout, and idle status line so the full-bleed 3D emblem and PLAY control own the screen */
+/* Hallmark · dismissed 29 · translucent smoked-glass HUD sits intentionally over the live full-bleed Three.js 3D emblem stage so background monoliths and sparks remain softly legible behind controls */
 @import "tailwindcss";
 @import "./tokens.css";
 
@@ -217,13 +218,84 @@
 .stage-atmosphere {
   background-color: var(--bg-0);
   background-image: radial-gradient(
-      circle at 50% 44%,
+      circle at 50% 45%,
       var(--accent-soft) 0%,
-      transparent 56%
+      transparent 58%
     ),
     linear-gradient(to right, var(--line) 1px, transparent 1px),
     linear-gradient(to bottom, var(--line) 1px, transparent 1px);
   background-size: 100% 100%, 44px 44px, 44px 44px;
+}
+
+/* Concept A Obsidian Tactical utilities */
+.glass-hud {
+  background-color: var(--glass-bg);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid var(--glass-border);
+}
+
+.chamfer {
+  clip-path: polygon(0 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 14px 100%, 0 calc(100% - 14px));
+}
+
+.chamfer-sm {
+  clip-path: polygon(0 0, calc(100% - 8px) 0, 100% 8px, 100% 100%, 8px 100%, 0 calc(100% - 8px));
+}
+
+.btn-play-tactical {
+  background-color: var(--accent);
+  color: var(--accent-ink);
+  border: 1px solid var(--accent);
+  box-shadow: 0 12px 28px -8px var(--accent-elevation);
+  transition: background-color 140ms var(--ease), border-color 140ms var(--ease),
+    transform 140ms var(--ease);
+}
+
+.btn-play-tactical:hover:not(:disabled) {
+  background-color: var(--accent-hover);
+  border-color: var(--accent-hover);
+}
+
+.btn-play-tactical:active:not(:disabled) {
+  transform: scale(0.985);
+}
+
+.btn-play-tactical:disabled {
+  background-color: var(--surface-disabled);
+  color: var(--ink-disabled);
+  border-color: var(--line);
+  box-shadow: none;
+  cursor: not-allowed;
+  opacity: 1;
+}
+
+.stage-slash-beam {
+  position: absolute;
+  width: 240px;
+  height: 180%;
+  top: -40%;
+  transform: rotate(24deg);
+  background: linear-gradient(90deg, transparent, var(--beam-tint), transparent);
+  pointer-events: none;
+}
+
+.tactical-vignette {
+  background: linear-gradient(
+      to right,
+      var(--depth-vignette) 0%,
+      transparent 44%,
+      transparent 68%,
+      var(--depth-vignette) 100%
+    ),
+    linear-gradient(
+      to top,
+      var(--depth-vignette) 0%,
+      transparent 46%,
+      transparent 82%,
+      var(--depth-vignette) 100%
+    );
+  pointer-events: none;
 }
 
 /* Minimal scrollbar */

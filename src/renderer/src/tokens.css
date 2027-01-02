@@ -16,6 +16,12 @@
   --err: #e5484d;
   --surface-disabled: #18161c;
   --ink-disabled: #8c828a;
+  --glass-bg: rgba(14, 11, 18, 0.72);
+  --glass-bg-strong: rgba(17, 13, 22, 0.86);
+  --glass-border: rgba(242, 155, 217, 0.2);
+  --beam-tint: rgba(242, 155, 217, 0.085);
+  --accent-elevation: rgba(242, 155, 217, 0.28);
+  --depth-vignette: rgba(8, 6, 11, 0.88);
   --font-display: 'Space Grotesk', 'IBM Plex Sans Thai', system-ui, sans-serif;
   --font-body: 'IBM Plex Sans Thai', 'Space Grotesk', system-ui, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
