@@ -2,10 +2,8 @@ import {
   ArrowUpRight,
   FileWarning,
   Loader2,
-  Pause,
   Play,
   RefreshCw,
-  RotateCcw,
   Wrench
 } from 'lucide-react'
 import { useState } from 'react'
@@ -13,7 +11,6 @@ import type { NewsItem, RemoteConfig, ServerStatus, SyncProgressEvent } from '@s
 import type { UiCopy } from '../lib/i18n'
 import { playClickSound } from '../lib/ui-sound'
 import { KineticLogoStage } from './KineticLogoStage'
-import type { Logo3DAttitude } from './Logo3DCanvas'
 
 interface HeroStageProps {
   config: RemoteConfig
@@ -87,9 +84,6 @@ export function HeroStage({
 }: HeroStageProps) {
   const [newsFilter, setNewsFilter] = useState<'all' | 'news' | 'changelog'>('all')
   const [expandedId, setExpandedId] = useState<string>(config.news[0]?.id ?? '')
-  const [stagePaused, setStagePaused] = useState(false)
-  const [resetSignal, setResetSignal] = useState(0)
-  const [attitude, setAttitude] = useState<Logo3DAttitude>({ yawDeg: 10, pitchDeg: -3 })
 
   const filteredNews = config.news.filter((item) =>
     newsFilter === 'all' ? true : item.kind === newsFilter
@@ -106,8 +100,6 @@ export function HeroStage({
       ? 'NeoForge'
       : config.runtime.modLoader.charAt(0).toUpperCase() + config.runtime.modLoader.slice(1)
 
-  const show3DControls = !config.theme.heroVideoUrl && !config.theme.heroImageUrl
-
   const toggleExpand = (item: NewsItem) => {
     playClickSound()
     setExpandedId((prev) => (prev === item.id ? '' : item.id))
@@ -117,13 +109,7 @@ export function HeroStage({
     <div className="surface-0 relative flex min-h-0 flex-1 overflow-hidden">
       {/* Full-bleed interactive 3D background stage */}
       <div className="absolute inset-0 z-0">
-        <KineticLogoStage
-          config={config}
-          packVersion={packVersion}
-          paused={stagePaused}
-          resetSignal={resetSignal}
-          onAttitudeChange={setAttitude}
-        />
+        <KineticLogoStage config={config} packVersion={packVersion} />
       </div>
 
       {/* Volumetric diagonal light slashes + edge readability vignette */}
@@ -201,7 +187,7 @@ export function HeroStage({
             </button>
           </div>
 
-          {/* Top-Right Compact Runtime & 3D Camera Controls (no Pack version) */}
+          {/* Top-Right Compact Runtime Readout */}
           <div className="glass-hud chamfer-sm pointer-events-auto flex items-center gap-3 px-3.5 py-2">
             <div className="font-mono-num text-right text-[11px] leading-tight">
               <p className="ink-1 font-medium">
@@ -211,45 +197,6 @@ export function HeroStage({
                 {loaderLabel} Java {config.runtime.javaVersion}
               </p>
             </div>
-
-            {show3DControls && (
-              <>
-                <div className="hairline-l font-mono-num ink-3 pl-3 text-right text-[11px] leading-tight">
-                  <p>Yaw {attitude.yawDeg}°</p>
-                  <p>Pitch {attitude.pitchDeg}°</p>
-                </div>
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      playClickSound()
-                      setStagePaused((prev) => !prev)
-                    }}
-                    aria-label={stagePaused ? 'Resume 3D motion' : 'Pause 3D motion'}
-                    title={stagePaused ? 'Resume 3D motion' : 'Pause 3D motion'}
-                    className="btn-quiet flex h-7 w-7 items-center justify-center rounded-[4px]"
-                  >
-                    {stagePaused ? (
-                      <Play className="ink-1 h-3.5 w-3.5" strokeWidth={1.6} />
-                    ) : (
-                      <Pause className="ink-2 h-3.5 w-3.5" strokeWidth={1.6} />
-                    )}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      playClickSound()
-                      setResetSignal((n) => n + 1)
-                    }}
-                    aria-label="Reset 3D view"
-                    title="Reset 3D view"
-                    className="btn-quiet flex h-7 w-7 items-center justify-center rounded-[4px]"
-                  >
-                    <RotateCcw className="ink-2 h-3.5 w-3.5" strokeWidth={1.6} />
-                  </button>
-                </div>
-              </>
-            )}
           </div>
         </div>
 
