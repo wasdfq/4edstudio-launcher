@@ -49,7 +49,7 @@ export function TopNavBar({
     : ''
 
   return (
-    <header className="titlebar-drag surface-0 hairline-b relative z-30 flex h-12 shrink-0 items-center justify-between pl-4 select-none">
+    <header className="window-drag surface-0 hairline-b relative z-30 flex h-12 shrink-0 items-center justify-between pl-4 select-none">
       {/* Brand mark */}
       <div className="flex items-center gap-3">
         <button
@@ -58,7 +58,7 @@ export function TopNavBar({
             playClickSound()
             onNavigate('home')
           }}
-          className="titlebar-no-drag focus-ring flex items-center gap-2.5 rounded-[4px]"
+          className="window-no-drag focus-ring flex items-center gap-2.5 rounded-[4px]"
         >
           <img
             src={logoUrl}
@@ -72,7 +72,7 @@ export function TopNavBar({
       </div>
 
       {/* Editorial index navigation */}
-      <nav className="titlebar-no-drag flex h-full items-center gap-1">
+      <nav className="window-no-drag flex h-full items-center gap-1">
         {tabs.map((item) => {
           const isActive = activeTab === item.id
           return (
@@ -101,7 +101,7 @@ export function TopNavBar({
       </nav>
 
       {/* Right links + account + window controls */}
-      <div className="titlebar-no-drag flex h-full items-center">
+      <div className="window-no-drag flex h-full items-center">
         <div className="flex items-center gap-3 pr-4">
           {links.discord && (
             <button

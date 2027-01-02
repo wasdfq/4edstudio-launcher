@@ -48,7 +48,7 @@ function MiniPlayerHead({ name, id }: { name: string; id: string }) {
   return (
     <span
       title={name}
-      className="surface-2 hairline flex h-[22px] w-[22px] items-center justify-center overflow-hidden rounded-[3px] text-[10px] font-medium"
+      className="surface-2 hairline flex h-[22px] w-[22px] items-center justify-center overflow-hidden rounded-[3px] text-[11px] font-medium"
     >
       {!failed ? (
         <img
@@ -87,7 +87,6 @@ export function HeroStage({
   const [copied, setCopied] = useState(false)
   const [newsFilter, setNewsFilter] = useState<'all' | 'news' | 'changelog'>('all')
   const [expandedId, setExpandedId] = useState<string>(config.news[0]?.id ?? '')
-  const [ctaOffset, setCtaOffset] = useState({ x: 0, y: 0 })
 
   const displayAddress =
     config.server.port === 25565 ? config.server.host : `${config.server.host}:${config.server.port}`
@@ -101,7 +100,6 @@ export function HeroStage({
 
   const pct = progress ? Math.max(4, Math.min(100, progress.percent)) : 0
   const speedText = formatSpeed(progress?.speedBytesPerSec)
-  const progressLabel = progress ? [progress.message, speedText].filter(Boolean).join(' · ') : ''
 
   const handleCopyIp = async () => {
     try {
@@ -114,14 +112,6 @@ export function HeroStage({
     }
   }
 
-  const handleCtaMove = (e: React.PointerEvent<HTMLButtonElement>) => {
-    if (busy || lockedByMaintenance) return
-    const rect = e.currentTarget.getBoundingClientRect()
-    const x = ((e.clientX - rect.left) / rect.width - 0.5) * 6
-    const y = ((e.clientY - rect.top) / rect.height - 0.5) * 4
-    setCtaOffset({ x, y })
-  }
-
   const toggleExpand = (item: NewsItem) => {
     playClickSound()
     setExpandedId((prev) => (prev === item.id ? '' : item.id))
@@ -129,27 +119,28 @@ export function HeroStage({
 
   return (
     <div className="surface-0 flex min-h-0 flex-1 overflow-hidden">
-      {/* Left Editorial Column */}
-      <section className="hairline-r flex w-[56%] min-w-[520px] flex-col justify-between overflow-hidden">
-        {/* Top Live Server Telemetry Strip */}
+      {/* Left Command Deck */}
+      <section className="hairline-r flex w-[52%] min-w-[480px] flex-col justify-between overflow-hidden">
+        {/* Top live server telemetry bar */}
         <div className="hairline-b flex h-12 shrink-0 items-center justify-between gap-4 px-8">
-          <div className="flex min-w-0 items-center gap-3">
+          <div role="status" className="flex min-w-0 items-center gap-3">
             <span
               className={`h-2 w-2 shrink-0 rounded-full ${
                 serverStatus.online ? 'bg-ok' : 'surface-2'
               }`}
+              aria-hidden="true"
             />
-            <span className="ink-1 text-xs font-medium">
+            <span className="ink-1 text-[12px] font-medium">
               {serverStatus.online ? copy.online : copy.offline}
             </span>
 
             {serverStatus.online && (
               <>
-                <span className="ink-3 font-mono-num text-xs">
+                <span className="ink-3 font-mono-num text-[12px]">
                   {serverStatus.playersOnline}/{serverStatus.playersMax}
                 </span>
                 {serverStatus.latencyMs !== null && (
-                  <span className="ink-ok font-mono-num text-xs">
+                  <span className="ink-ok font-mono-num text-[12px]">
                     {serverStatus.latencyMs}ms
                   </span>
                 )}
@@ -173,13 +164,13 @@ export function HeroStage({
             <button
               type="button"
               onClick={() => void handleCopyIp()}
-              className="btn-quiet inline-flex h-7 items-center gap-1.5 rounded-[4px] px-2.5 text-[11px]"
+              className="btn-quiet inline-flex h-8 items-center gap-1.5 rounded-[5px] px-2.5 text-[12px]"
             >
               <span className="font-mono-num">{displayAddress}</span>
               {copied ? (
-                <Check className="ink-accent h-3 w-3" strokeWidth={1.5} />
+                <Check className="ink-accent h-3.5 w-3.5" strokeWidth={1.6} />
               ) : (
-                <Copy className="ink-3 h-3 w-3" strokeWidth={1.5} />
+                <Copy className="ink-3 h-3.5 w-3.5" strokeWidth={1.6} />
               )}
             </button>
 
@@ -191,90 +182,85 @@ export function HeroStage({
                 onRefresh()
               }}
               disabled={refreshing}
-              className="btn-quiet flex h-7 w-7 items-center justify-center rounded-[4px] disabled:opacity-40"
+              className="btn-quiet flex h-8 w-8 items-center justify-center rounded-[5px]"
             >
               <RefreshCw
                 className={`ink-2 h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`}
-                strokeWidth={1.5}
+                strokeWidth={1.6}
               />
             </button>
           </div>
         </div>
 
-        {/* Center Monumental Title + Magnetic Primary CTA */}
-        <div className="flex flex-col justify-center gap-6 px-8 py-8">
-          <div>
-            <p className="ink-3 font-mono-num mb-3 text-[11px]">
-              {config.server.name}
-            </p>
-            <h1 className="font-display ink-1 text-[56px] leading-[0.98] font-medium tracking-[-0.03em]">
+        {/* Center Hero Command Core */}
+        <div className="flex flex-col justify-center gap-5 px-8 py-8">
+          <div className="min-w-0 space-y-2.5">
+            <h1
+              className="font-display ink-1 min-w-0 text-[52px] leading-[1.02] font-semibold tracking-[-0.03em]"
+              style={{ overflowWrap: 'break-word', textWrap: 'balance' }}
+            >
               {config.projectName}
             </h1>
+            <p className="ink-2 text-[14px]">{config.server.name}</p>
           </div>
 
           {config.maintenance.enabled && (
-            <div className="hairline-strong surface-1 flex items-center gap-3 rounded-[4px] px-4 py-2.5 text-xs">
-              <span className="bg-warn h-1.5 w-1.5 shrink-0" />
+            <div className="hairline-strong surface-1 flex items-center gap-3 rounded-[5px] px-4 py-2.5 text-[12px]">
+              <span className="bg-warn h-1.5 w-1.5 shrink-0" aria-hidden="true" />
               <span className="ink-1 font-medium">{copy.maintenanceLocked}</span>
               <span className="ink-2 truncate">{config.maintenance.message}</span>
             </div>
           )}
 
           {configFromCache && configWarning && (
-            <div className="hairline surface-1 ink-2 rounded-[4px] px-3 py-2 text-xs">
+            <div className="hairline surface-1 ink-2 rounded-[5px] px-3.5 py-2 text-[12px]">
               {configWarning}
             </div>
           )}
 
-          {/* Action Row */}
+          {/* Action Row (single primary button, two quiet controls) */}
           <div className="flex flex-wrap items-center gap-2.5 pt-1">
             <button
               type="button"
-              onPointerMove={handleCtaMove}
-              onPointerLeave={() => setCtaOffset({ x: 0, y: 0 })}
               onClick={() => {
                 if (!busy && !gameRunning && !lockedByMaintenance) onSyncAndPlay()
               }}
               disabled={busy || gameRunning || lockedByMaintenance}
-              className={`focus-ring relative inline-flex h-12 items-center justify-center overflow-hidden rounded-[6px] px-6 text-[13px] font-semibold tracking-[0.01em] transition-[background-color,border-color,opacity,transform] duration-150 disabled:cursor-not-allowed ${
+              className={`focus-ring relative inline-flex h-11 items-center justify-center overflow-hidden rounded-[6px] px-6 text-[13px] font-semibold whitespace-nowrap ${
                 busy
-                  ? 'hairline-strong surface-2 ink-1 min-w-[272px]'
+                  ? 'hairline-strong surface-2 ink-1 min-w-[264px]'
                   : gameRunning
-                    ? 'hairline-strong surface-1 ink-ok min-w-[196px]'
-                    : 'btn-primary min-w-[196px]'
-              } ${lockedByMaintenance && !busy && !gameRunning ? 'opacity-45' : ''}`}
-              style={
-                !busy && !gameRunning && !lockedByMaintenance
-                  ? { transform: `translate3d(${ctaOffset.x}px, ${ctaOffset.y}px, 0)` }
-                  : undefined
-              }
+                    ? 'hairline-strong surface-1 ink-ok min-w-[188px]'
+                    : 'btn-primary min-w-[188px]'
+              }`}
             >
               {busy ? (
                 <>
                   <span
-                    className="bg-accent absolute inset-y-0 left-0 opacity-25 transition-transform duration-200"
+                    className="bg-accent absolute inset-y-0 left-0 opacity-20 transition-transform duration-200"
                     style={{
                       width: '100%',
                       transformOrigin: 'left center',
                       transform: `scaleX(${pct / 100})`
                     }}
                   />
-                  <span className="relative z-10 flex items-center gap-2 text-xs font-medium">
-                    <Loader2 className="ink-accent h-3.5 w-3.5 animate-spin" strokeWidth={1.5} />
-                    <span className="truncate">{progressLabel}</span>
+                  <span className="relative z-10 flex items-center gap-2 text-[12px] font-medium">
+                    <Loader2 className="ink-accent h-3.5 w-3.5 animate-spin" strokeWidth={1.6} />
+                    <span className="truncate">{progress?.message ?? ''}</span>
+                    {speedText && <span className="font-mono-num ink-2">{speedText}</span>}
                     <span className="font-mono-num ink-accent">{Math.round(pct)}%</span>
                   </span>
                 </>
               ) : gameRunning ? (
-                <span className="flex items-center gap-2 text-xs font-medium">
-                  <span className="bg-ok h-2 w-2 rounded-full" />
+                <span className="flex items-center gap-2 text-[12px] font-medium">
+                  <span className="bg-ok h-2 w-2 rounded-full" aria-hidden="true" />
                   <span>{copy.gameRunning}</span>
                 </span>
               ) : lockedByMaintenance ? (
                 <span>{copy.maintenanceLocked}</span>
               ) : (
                 <span className="flex items-center gap-2">
-                  <Play className="h-3.5 w-3.5 fill-current" strokeWidth={1.5} />
+                  <Play className="h-3.5 w-3.5 fill-current" strokeWidth={1.6} />
                   <span>{copy.syncAndPlay}</span>
                 </span>
               )}
@@ -287,9 +273,9 @@ export function HeroStage({
                 playClickSound()
                 onOpenRepair()
               }}
-              className="btn-quiet inline-flex h-12 items-center gap-2 rounded-[6px] px-4 text-xs font-medium disabled:opacity-40"
+              className="btn-quiet inline-flex h-11 items-center gap-2 rounded-[6px] px-4 text-[12px] font-medium whitespace-nowrap"
             >
-              <Wrench className="ink-2 h-3.5 w-3.5" strokeWidth={1.5} />
+              <Wrench className="ink-2 h-3.5 w-3.5" strokeWidth={1.6} />
               <span>{copy.repair}</span>
             </button>
 
@@ -300,36 +286,36 @@ export function HeroStage({
                 playClickSound()
                 onOpenCrashReport()
               }}
-              className="btn-quiet inline-flex h-12 items-center gap-2 rounded-[6px] px-4 text-xs font-medium disabled:opacity-40"
+              className="btn-quiet inline-flex h-11 items-center gap-2 rounded-[6px] px-4 text-[12px] font-medium whitespace-nowrap"
             >
-              <FileWarning className="ink-2 h-3.5 w-3.5" strokeWidth={1.5} />
+              <FileWarning className="ink-2 h-3.5 w-3.5" strokeWidth={1.6} />
               <span>{copy.reportBug}</span>
             </button>
           </div>
 
-          {/* Concise live state line */}
+          {/* Live feedback line */}
           <div className="min-h-[20px]">
             {lastError ? (
-              <p className="ink-err line-clamp-3 break-words text-xs" title={lastError}>
+              <p className="ink-err line-clamp-3 break-words text-[12px]" title={lastError}>
                 {lastError}
               </p>
             ) : lastLaunchHint ? (
-              <p className="ink-accent text-xs">{lastLaunchHint}</p>
+              <p className="ink-accent text-[12px]">{lastLaunchHint}</p>
             ) : busy && progress?.detail ? (
-              <p className="ink-3 font-mono-num truncate text-[11px]">{progress.detail}</p>
+              <p className="ink-3 font-mono-num truncate text-[12px]">{progress.detail}</p>
             ) : (
-              <p className="ink-3 font-mono-num text-[11px]">
-                {packVersion ? `${copy.readyVersion} · v${packVersion}` : copy.ready}
+              <p className="ink-3 font-mono-num text-[12px]">
+                {packVersion ? `${copy.readyVersion} v${packVersion}` : copy.ready}
               </p>
             )}
           </div>
         </div>
 
-        {/* Bottom Editorial News & Patch Notes Index */}
+        {/* Bottom Updates & Patch Ledger */}
         <div className="hairline-t flex min-h-0 flex-1 flex-col overflow-hidden">
           <div className="hairline-b flex h-10 shrink-0 items-center justify-between px-8">
-            <span className="ink-2 text-xs font-medium">{copy.changelogTitle}</span>
-            <div className="flex items-center gap-4 text-[11px]">
+            <h2 className="ink-1 text-[13px] font-medium">{copy.changelogTitle}</h2>
+            <div className="flex items-center gap-4 text-[12px]">
               {(
                 [
                   { id: 'all', label: 'All' },
@@ -344,8 +330,10 @@ export function HeroStage({
                     playClickSound()
                     setNewsFilter(f.id)
                   }}
-                  className={`focus-ring rounded-[2px] transition-colors ${
-                    newsFilter === f.id ? 'ink-accent font-medium' : 'ink-3 hover:text-[var(--ink-1)]'
+                  className={`focus-ring rounded-[3px] whitespace-nowrap transition-colors ${
+                    newsFilter === f.id
+                      ? 'ink-accent font-medium'
+                      : 'ink-3 hover:text-[var(--ink-1)]'
                   }`}
                 >
                   {f.label}
@@ -356,7 +344,7 @@ export function HeroStage({
 
           <div className="studio-scroll flex-1 overflow-y-auto px-8">
             {filteredNews.length === 0 ? (
-              <p className="ink-3 py-8 text-xs">—</p>
+              <p className="ink-3 py-8 text-[12px]">No updates yet</p>
             ) : (
               <ul>
                 {filteredNews.map((item, idx) => {
@@ -369,7 +357,7 @@ export function HeroStage({
                         className="focus-ring flex w-full items-center justify-between gap-4 py-3 text-left transition-colors hover:text-[var(--ink-1)]"
                       >
                         <div className="flex min-w-0 items-center gap-3">
-                          <span className="font-mono-num ink-3 w-5 shrink-0 text-[11px]">
+                          <span className="font-mono-num ink-3 w-5 shrink-0 text-[12px]">
                             {String(idx + 1).padStart(2, '0')}
                           </span>
                           <span
@@ -381,8 +369,8 @@ export function HeroStage({
                           </span>
                         </div>
                         <div className="flex shrink-0 items-center gap-3">
-                          <span className="ink-3 text-[11px]">{item.tag}</span>
-                          <span className="font-mono-num ink-3 text-[11px]">{item.date}</span>
+                          <span className="ink-3 text-[12px]">{item.tag}</span>
+                          <span className="font-mono-num ink-3 text-[12px]">{item.date}</span>
                         </div>
                       </button>
 
@@ -397,16 +385,16 @@ export function HeroStage({
                           )}
                           <div className="min-w-0 space-y-1.5">
                             {item.summary && (
-                              <p className="ink-2 text-xs leading-relaxed">{item.summary}</p>
+                              <p className="ink-2 text-[12px] leading-relaxed">{item.summary}</p>
                             )}
                             {item.url && (
                               <button
                                 type="button"
                                 onClick={() => onOpenExternal(item.url)}
-                                className="focus-ring ink-accent inline-flex items-center gap-1 rounded-[2px] text-xs font-medium hover:opacity-80"
+                                className="focus-ring ink-accent inline-flex items-center gap-1 rounded-[3px] text-[12px] font-medium hover:opacity-80"
                               >
                                 {copy.readMore}
-                                <ArrowUpRight className="h-3.5 w-3.5" strokeWidth={1.5} />
+                                <ArrowUpRight className="h-3.5 w-3.5" strokeWidth={1.6} />
                               </button>
                             )}
                           </div>
@@ -421,7 +409,7 @@ export function HeroStage({
         </div>
       </section>
 
-      {/* Right Interactive Kinetic Stage */}
+      {/* Right Interactive 3D Stage */}
       <KineticLogoStage config={config} packVersion={packVersion} />
     </div>
   )

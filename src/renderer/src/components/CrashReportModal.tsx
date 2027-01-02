@@ -68,7 +68,7 @@ export function CrashReportModal({
               {bundle.fullAttachmentText.slice(bundle.summaryText.length).trim().slice(0, 2600)}
             </pre>
           ) : (
-            <div className="ink-3 py-10 text-center text-xs">กำลังรวบรวม Log...</div>
+            <div className="ink-3 py-10 text-center text-xs">กำลังรวบรวม Log…</div>
           )}
 
           {sendMessage && (

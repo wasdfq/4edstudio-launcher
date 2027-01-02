@@ -1,3 +1,5 @@
+/* Hallmark · shape: app screen · genre: atmospheric · theme: brand (4Edstudio 3D) · redesign: full · v2.0.0 */
+/* Hallmark · pre-emit critique: P5 H5 E5 S5 R4 V5 · weakest: R, 3D orbital rings and telemetry could compete with the emblem; kept reticle lines hair-thin and limited stage HUD to live runtime facts */
 @import "tailwindcss";
 @import "./tokens.css";
 
@@ -7,7 +9,8 @@
   #root {
     width: 100%;
     height: 100%;
-    overflow: hidden;
+    overflow-x: clip;
+    overflow-y: hidden;
     background-color: var(--bg-0);
     color: var(--ink-1);
     font-family: var(--font-body);
@@ -93,6 +96,10 @@
   color: var(--accent-ink);
 }
 
+.bg-accent-soft {
+  background-color: var(--accent-soft);
+}
+
 .bg-ok {
   background-color: var(--ok);
 }
@@ -103,6 +110,10 @@
 
 .bg-err {
   background-color: var(--err);
+}
+
+.border-accent {
+  border-color: var(--accent);
 }
 
 .hairline {
@@ -129,21 +140,21 @@
   border-left: 1px solid var(--line);
 }
 
-.titlebar-drag {
+.window-drag {
   -webkit-app-region: drag;
 }
 
-.titlebar-no-drag {
+.window-no-drag {
   -webkit-app-region: no-drag;
 }
 
-/* Architectural button states */
+/* Architectural button states with 3-channel disabled and instant focus ring */
 .btn-quiet {
   background-color: var(--bg-1);
   color: var(--ink-1);
   border: 1px solid var(--line);
   transition: background-color 140ms var(--ease), border-color 140ms var(--ease),
-    color 140ms var(--ease);
+    color 140ms var(--ease), transform 140ms var(--ease);
 }
 
 .btn-quiet:hover:not(:disabled) {
@@ -153,6 +164,14 @@
 
 .btn-quiet:active:not(:disabled) {
   transform: scale(0.985);
+}
+
+.btn-quiet:disabled {
+  background-color: var(--surface-disabled);
+  color: var(--ink-disabled);
+  border-color: var(--line);
+  cursor: not-allowed;
+  opacity: 1;
 }
 
 .btn-quiet:focus-visible,
@@ -165,23 +184,46 @@
 .btn-primary {
   background-color: var(--accent);
   color: var(--accent-ink);
+  border: 1px solid var(--accent);
   transition: opacity 140ms var(--ease), transform 140ms var(--ease),
-    background-color 140ms var(--ease);
+    background-color 140ms var(--ease), border-color 140ms var(--ease);
 }
 
 .btn-primary:hover:not(:disabled) {
-  opacity: 0.92;
+  background-color: var(--accent-hover);
+  border-color: var(--accent-hover);
 }
 
 .btn-primary:active:not(:disabled) {
   transform: scale(0.985);
 }
 
-/* Exposed subtle architectural drafting grid for the kinetic stage */
+.btn-primary:disabled {
+  background-color: var(--surface-disabled);
+  color: var(--ink-disabled);
+  border-color: var(--line);
+  cursor: not-allowed;
+  opacity: 1;
+}
+
+/* Exposed subtle architectural drafting grid */
 .drafting-grid {
   background-image: linear-gradient(to right, var(--line) 1px, transparent 1px),
     linear-gradient(to bottom, var(--line) 1px, transparent 1px);
   background-size: 40px 40px;
+}
+
+/* Subtle architectural atmospheric radial depth on 3D stage */
+.stage-atmosphere {
+  background-color: var(--bg-0);
+  background-image: radial-gradient(
+      circle at 50% 44%,
+      var(--accent-soft) 0%,
+      transparent 56%
+    ),
+    linear-gradient(to right, var(--line) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--line) 1px, transparent 1px);
+  background-size: 100% 100%, 44px 44px, 44px 44px;
 }
 
 /* Minimal scrollbar */
@@ -226,11 +268,6 @@ input[type='range'].studio-range::-webkit-slider-thumb {
 
 input[type='range'].studio-range::-webkit-slider-thumb:hover {
   transform: scale(1.12);
-}
-
-.vertical-mark {
-  writing-mode: vertical-rl;
-  transform: rotate(180deg);
 }
 
 /* Minimal corner registration crosshair (+) */
