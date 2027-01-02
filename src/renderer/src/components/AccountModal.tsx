@@ -111,18 +111,15 @@ export function AccountModal({
         aria-modal="true"
         aria-labelledby="account-modal-title"
         onClick={(e) => e.stopPropagation()}
-        className="surface-1 hairline-strong w-full max-w-md rounded-[8px]"
+        className="glass-hud chamfer-sm w-full max-w-sm"
       >
-        <div className="hairline-b flex items-start justify-between gap-4 px-6 py-4">
-          <div>
-            <h2
-              id="account-modal-title"
-              className="font-display ink-1 text-base font-medium tracking-[-0.01em]"
-            >
-              {copy.accountTitle}
-            </h2>
-            <p className="ink-3 mt-0.5 text-xs">{copy.accountSubtitle}</p>
-          </div>
+        <div className="hairline-b flex items-center justify-between gap-4 px-5 py-3.5">
+          <h2
+            id="account-modal-title"
+            className="font-display ink-1 text-[15px] font-semibold tracking-[-0.01em]"
+          >
+            {copy.accountTitle}
+          </h2>
           <button
             type="button"
             aria-label={copy.accountClose}
@@ -132,22 +129,22 @@ export function AccountModal({
             }}
             className="focus-ring ink-3 rounded-[4px] p-1 transition-colors hover:text-[var(--ink-1)]"
           >
-            <X className="h-4 w-4" strokeWidth={1.5} />
+            <X className="h-4 w-4" strokeWidth={1.6} />
           </button>
         </div>
 
-        <div className="space-y-5 px-6 py-5">
+        <div className="space-y-4 px-5 py-4">
           {promptMessage && !player && (
             <div className="surface-0 hairline-strong flex items-center gap-2.5 rounded-[4px] px-3 py-2 text-xs">
-              <span className="bg-accent h-1.5 w-1.5 shrink-0 rounded-full" />
+              <span className="bg-accent h-1.5 w-1.5 shrink-0 rounded-full" aria-hidden="true" />
               <span className="ink-1">{promptMessage}</span>
             </div>
           )}
 
-          {/* Active Player Status Row */}
-          <div className="surface-0 hairline flex items-center justify-between gap-4 rounded-[6px] p-3.5">
-            <div className="flex min-w-0 items-center gap-3.5">
-              <div className="surface-2 hairline flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-[4px]">
+          {/* Compact Active Player Row (no raw UUID clutter) */}
+          <div className="surface-0 hairline flex items-center justify-between gap-3 rounded-[5px] p-3">
+            <div className="flex min-w-0 items-center gap-3">
+              <div className="surface-2 hairline flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-[4px]">
                 {player && avatarUrl && !avatarFailed ? (
                   <img
                     src={avatarUrl}
@@ -160,30 +157,23 @@ export function AccountModal({
                     {player.name.slice(0, 1).toUpperCase()}
                   </span>
                 ) : (
-                  <User className="ink-3 h-5 w-5" strokeWidth={1.5} />
+                  <User className="ink-3 h-4 w-4" strokeWidth={1.6} />
                 )}
               </div>
-              <div className="min-w-0">
-                <p className="font-display ink-1 truncate text-sm font-medium">
-                  {player ? player.name : copy.accountNotConnected}
-                </p>
-                <p className="font-mono-num ink-3 mt-0.5 truncate text-[11px]">
-                  {player?.uuid || '—'}
-                </p>
-              </div>
+              <p className="font-display ink-1 truncate text-sm font-medium">
+                {player ? player.name : copy.accountNotConnected}
+              </p>
             </div>
 
             <span
-              className={`font-mono-num shrink-0 rounded-[4px] px-2 py-1 text-[10px] font-medium ${badgeTone}`}
+              className={`shrink-0 rounded-[4px] px-2 py-0.5 text-[11px] font-medium ${badgeTone}`}
             >
               {sourceLabel}
             </span>
           </div>
 
-          <p className="ink-2 text-xs leading-relaxed">{copy.accountHowItWorks}</p>
-
-          <form onSubmit={(e) => void handleSubmit(e)} className="hairline-t space-y-2.5 pt-4">
-            <label htmlFor="mc-ign-input" className="ink-1 block text-xs font-medium">
+          <form onSubmit={(e) => void handleSubmit(e)} className="space-y-2">
+            <label htmlFor="mc-ign-input" className="ink-2 block text-xs font-medium">
               {copy.accountLinkLabel}
             </label>
             <div className="flex items-center gap-2">
@@ -201,9 +191,9 @@ export function AccountModal({
               <button
                 type="submit"
                 disabled={saving || usernameInput.trim().length === 0}
-                className="btn-primary inline-flex h-9 shrink-0 items-center gap-1.5 rounded-[4px] px-3.5 text-xs font-semibold disabled:cursor-not-allowed disabled:opacity-45"
+                className="btn-play-tactical chamfer-sm focus-ring inline-flex h-9 shrink-0 items-center gap-1.5 px-4 text-xs font-semibold whitespace-nowrap"
               >
-                {saving && <Loader2 className="h-3.5 w-3.5 animate-spin" strokeWidth={1.5} />}
+                {saving && <Loader2 className="h-3.5 w-3.5 animate-spin" strokeWidth={1.6} />}
                 <span>{saving ? copy.accountLinking : copy.accountLinkBtn}</span>
               </button>
             </div>
@@ -214,16 +204,16 @@ export function AccountModal({
           </form>
         </div>
 
-        <div className="hairline-t flex items-center justify-between px-6 py-3.5">
+        <div className="hairline-t flex items-center justify-between px-5 py-3">
           <div>
             {(player?.source === 'manual' || player?.source === 'offline') && (
               <button
                 type="button"
                 disabled={unlinking}
                 onClick={() => void handleUnlink()}
-                className="btn-quiet inline-flex h-8 items-center gap-1.5 rounded-[4px] px-3 text-xs disabled:opacity-45"
+                className="btn-quiet inline-flex h-8 items-center gap-1.5 rounded-[4px] px-3 text-xs"
               >
-                <Unlink className="h-3.5 w-3.5" strokeWidth={1.5} />
+                <Unlink className="h-3.5 w-3.5" strokeWidth={1.6} />
                 <span>{copy.accountUnlinkBtn}</span>
               </button>
             )}

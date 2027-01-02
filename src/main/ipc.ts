@@ -1,13 +1,14 @@
 import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
-import { BrowserWindow, app, dialog, ipcMain, shell } from 'electron'
+import { BrowserWindow, app, clipboard, dialog, ipcMain, nativeImage, shell } from 'electron'
 import { calculateRecommendedRamGb, clampRamGb } from '../shared/ram'
 import type {
   BootstrapPayload,
   CrashReportBundle,
   GameProcessEvent,
   LauncherSettings,
+  QuickSubFolder,
   SyncProgressEvent,
   UpdateStatus,
   WindowControlAction
@@ -15,6 +16,7 @@ import type {
 import { loadRemoteConfig } from './config-service'
 import { collectCrashReport, sendCrashReportToWebhook } from './crash-reporter'
 import { DirectGameLauncher } from './direct-launcher'
+import { clearFastBootCache } from './fast-boot'
 import { DiscordRpcManager } from './discord-rpc'
 import {
   assertSafeBasename,
@@ -379,8 +381,28 @@ export function registerIpcHandlers(ctx: IpcSetupContext): void {
     return (await shell.openPath(target)) === ''
   })
 
+  ipcMain.handle('launcher:open-sub-folder', async (_event, sub: QuickSubFolder) => {
+    const allowed: readonly QuickSubFolder[] = ['game', 'shaderpacks', 'resourcepacks', 'logs']
+    if (!allowed.includes(sub)) return false
+    const gameDir = getLauncherPaths(userDataDir).gameDir
+    const target = sub === 'game' ? gameDir : path.join(gameDir, sub)
+    await fs.mkdir(target, { recursive: true })
+    return (await shell.openPath(target)) === ''
+  })
+
   ipcMain.handle('launcher:list-mods', async () => {
     return listInstalledMods(getLauncherPaths(userDataDir).gameDir)
+  })
+
+  ipcMain.handle('launcher:reveal-mod-file', async (_event, fileName: string) => {
+    try {
+      const safeName = assertSafeBasename(fileName)
+      const full = path.join(getLauncherPaths(userDataDir).gameDir, 'mods', safeName)
+      shell.showItemInFolder(full)
+      return true
+    } catch {
+      return false
+    }
   })
 
   ipcMain.handle('launcher:list-screenshots', async () => {
@@ -392,6 +414,43 @@ export function registerIpcHandlers(ctx: IpcSetupContext): void {
       const safeName = assertSafeBasename(fileName)
       const full = path.join(getLauncherPaths(userDataDir).gameDir, 'screenshots', safeName)
       return (await shell.openPath(full)) === ''
+    } catch {
+      return false
+    }
+  })
+
+  ipcMain.handle('launcher:copy-screenshot', async (_event, fileName: string) => {
+    try {
+      const safeName = assertSafeBasename(fileName)
+      const full = path.join(getLauncherPaths(userDataDir).gameDir, 'screenshots', safeName)
+      const img = nativeImage.createFromPath(full)
+      if (img.isEmpty()) return false
+      clipboard.writeImage(img)
+      return true
+    } catch {
+      return false
+    }
+  })
+
+  ipcMain.handle('launcher:delete-screenshot', async (_event, fileName: string) => {
+    try {
+      const safeName = assertSafeBasename(fileName)
+      const full = path.join(getLauncherPaths(userDataDir).gameDir, 'screenshots', safeName)
+      try {
+        await shell.trashItem(full)
+      } catch {
+        await fs.rm(full, { force: true })
+      }
+      return true
+    } catch {
+      return false
+    }
+  })
+
+  ipcMain.handle('launcher:clear-fastboot-cache', async () => {
+    try {
+      await clearFastBootCache(getLauncherPaths(userDataDir).fastBootCacheFile)
+      return true
     } catch {
       return false
     }

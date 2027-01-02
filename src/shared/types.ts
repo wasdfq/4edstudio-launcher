@@ -274,6 +274,8 @@ export interface BootstrapPayload {
 
 export type WindowControlAction = 'minimize' | 'maximize' | 'close'
 
+export type QuickSubFolder = 'game' | 'shaderpacks' | 'resourcepacks' | 'logs'
+
 export interface LauncherApi {
   getBootstrap: () => Promise<BootstrapPayload>
   refreshStatus: () => Promise<{
@@ -306,9 +308,14 @@ export interface LauncherApi {
   openGameFolder: () => Promise<boolean>
   openModsFolder: () => Promise<boolean>
   openScreenshotsFolder: () => Promise<boolean>
+  openSubFolder: (sub: QuickSubFolder) => Promise<boolean>
   listMods: () => Promise<InstalledModInfo[]>
+  revealModFile: (fileName: string) => Promise<boolean>
   listScreenshots: () => Promise<ScreenshotInfo[]>
   openScreenshot: (fileName: string) => Promise<boolean>
+  copyScreenshot: (fileName: string) => Promise<boolean>
+  deleteScreenshot: (fileName: string) => Promise<boolean>
+  clearFastBootCache: () => Promise<boolean>
   validatePaths: (opts: {
     customMinecraftDir?: string
     customLauncherPath?: string

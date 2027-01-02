@@ -4,6 +4,7 @@ import type {
   GameProcessEvent,
   LauncherApi,
   LauncherSettings,
+  QuickSubFolder,
   SyncProgressEvent,
   UpdateStatus,
   WindowControlAction
@@ -31,9 +32,14 @@ const api: LauncherApi = {
   openGameFolder: () => ipcRenderer.invoke('launcher:open-game-folder'),
   openModsFolder: () => ipcRenderer.invoke('launcher:open-mods-folder'),
   openScreenshotsFolder: () => ipcRenderer.invoke('launcher:open-screenshots-folder'),
+  openSubFolder: (sub: QuickSubFolder) => ipcRenderer.invoke('launcher:open-sub-folder', sub),
   listMods: () => ipcRenderer.invoke('launcher:list-mods'),
+  revealModFile: (fileName: string) => ipcRenderer.invoke('launcher:reveal-mod-file', fileName),
   listScreenshots: () => ipcRenderer.invoke('launcher:list-screenshots'),
   openScreenshot: (fileName: string) => ipcRenderer.invoke('launcher:open-screenshot', fileName),
+  copyScreenshot: (fileName: string) => ipcRenderer.invoke('launcher:copy-screenshot', fileName),
+  deleteScreenshot: (fileName: string) => ipcRenderer.invoke('launcher:delete-screenshot', fileName),
+  clearFastBootCache: () => ipcRenderer.invoke('launcher:clear-fastboot-cache'),
   validatePaths: (opts: { customMinecraftDir?: string; customLauncherPath?: string }) =>
     ipcRenderer.invoke('launcher:validate-paths', opts),
   openExternal: (url: string) => ipcRenderer.invoke('launcher:open-external', url),

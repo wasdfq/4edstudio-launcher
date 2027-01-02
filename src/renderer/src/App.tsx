@@ -664,6 +664,15 @@ export function App() {
                 loading={modsLoading}
                 copy={copy}
                 onOpenModsFolder={() => void api?.openModsFolder()}
+                onRefreshMods={() => {
+                  if (!api) return
+                  setModsLoading(true)
+                  void api
+                    .listMods()
+                    .then(setMods)
+                    .finally(() => setModsLoading(false))
+                }}
+                onRevealModFile={(fileName) => void api?.revealModFile(fileName)}
               />
             )}
 
@@ -674,6 +683,23 @@ export function App() {
                 copy={copy}
                 onOpenFolder={() => void api?.openScreenshotsFolder()}
                 onOpenFile={(fileName) => void api?.openScreenshot(fileName)}
+                onRefresh={() => {
+                  if (!api) return
+                  setShotsLoading(true)
+                  void api
+                    .listScreenshots()
+                    .then(setScreenshots)
+                    .finally(() => setShotsLoading(false))
+                }}
+                onCopyImage={async (fileName) => (api ? api.copyScreenshot(fileName) : false)}
+                onDeleteFile={async (fileName) => {
+                  if (!api) return false
+                  const ok = await api.deleteScreenshot(fileName)
+                  if (ok) {
+                    setScreenshots((prev) => prev.filter((s) => s.fileName !== fileName))
+                  }
+                  return ok
+                }}
               />
             )}
 
@@ -693,6 +719,8 @@ export function App() {
                 onSaveSettings={handleSaveSettings}
                 onPickDirectory={async (title) => (api ? api.pickDirectory(title) : null)}
                 onOpenGameFolder={() => void api?.openGameFolder()}
+                onOpenSubFolder={(sub) => void api?.openSubFolder(sub)}
+                onClearFastBootCache={async () => (api ? api.clearFastBootCache() : false)}
                 onRepair={(resetSeed) => void handleRepair(resetSeed)}
                 onCheckUpdate={() => void api?.checkForUpdate()}
                 onInstallUpdate={() => void api?.installUpdate()}
